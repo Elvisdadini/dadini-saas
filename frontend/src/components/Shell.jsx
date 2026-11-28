@@ -88,7 +88,7 @@ const NAV = [
 // Usa exactamente el mismo NAV y la misma función puede(): ningún módulo
 // aparece si el administrador no lo autorizó. Los datos siguen viniendo de la
 // API, que filtra por sucursal/empresa, así una empresa nunca ve otra.
-function MovilHub({ children, user, navegar, cerrarSesion, notificaciones, abrirNotificacion, marcarLeidas, miEmpresa, sucursales, sucursalId, cambiarSucursal, pendientes, rutasActivas, vencidas, rutaActual, abrirMenu, setAbrirMenu, ventasPeriodo }) {
+function MovilHub({ children, user, navegar, cerrarSesion, notificaciones, abrirNotificacion, marcarLeidas, miEmpresa, sucursales, sucursalId, cambiarSucursal, pendientes, rutasActivas, vencidas, rutaActual, abrirMenu, setAbrirMenu, ventasPeriodo, enLinea, colaPendiente, sincronizando, reenviarCola }) {
   const [busqueda, setBusqueda] = useState('');
   const [notifAbierta, setNotifAbierta] = useState(false);
   const [perfilAbierto, setPerfilAbierto] = useState(false);
@@ -119,6 +119,18 @@ function MovilHub({ children, user, navegar, cerrarSesion, notificaciones, abrir
 
   return (
     <div className="movil-app">
+      <BrandStyle />
+      {(!enLinea || colaPendiente > 0 || sincronizando) && (
+        <div className={`banner-conexion ${enLinea ? 'sync' : 'off'}`}>
+          {enLinea ? <CloudUpload size={15} /> : <WifiOff size={15} />}
+          <span>
+            {!enLinea ? `Sin conexión · ${colaPendiente} cambio(s) guardado(s)`
+              : sincronizando ? `Enviando cambios ${sincronizando.actual}/${sincronizando.total}…`
+                : `${colaPendiente} cambio(s) pendiente(s)`}
+          </span>
+          {enLinea && colaPendiente > 0 && !sincronizando && <button className="btn btn-sm" onClick={() => reenviarCola()}>Reenviar ahora</button>}
+        </div>
+      )}
       <header className="movil-header">
         <div className="movil-header-row">
           <button className="movil-brand" onClick={() => navegar('/')}>
@@ -172,8 +184,8 @@ function MovilHub({ children, user, navegar, cerrarSesion, notificaciones, abrir
 
       <nav className="movil-bottom">
         <button className={esInicio && !abrirMenu ? 'active' : ''} onClick={() => { navegar('/'); setAbrirMenu(false); }}><LayoutDashboard size={19} /><span>Inicio</span></button>
-        <button className={rutaActual === '/ventas/nueva' ? 'active' : ''} onClick={() => navegar('/ventas/nueva')}><ShoppingCart size={19} /><span>Vender</span></button>
-        <button className={rutaActual === '/mi-reporte' ? 'active' : ''} onClick={() => navegar('/mi-reporte')}><BarChart3 size={19} /><span>Mi reporte</span></button>
+        {puede(user, 'venta_nueva') && <button className={rutaActual === '/ventas/nueva' ? 'active' : ''} onClick={() => navegar('/ventas/nueva')}><ShoppingCart size={19} /><span>Vender</span></button>}
+        {puede(user, 'mi_reporte') && <button className={rutaActual === '/mi-reporte' ? 'active' : ''} onClick={() => navegar('/mi-reporte')}><BarChart3 size={19} /><span>Mi reporte</span></button>}
         <button className={abrirMenu ? 'active' : ''} onClick={() => setAbrirMenu((v) => !v)}><Menu size={19} /><span>Funciones</span></button>
       </nav>
 
@@ -497,6 +509,10 @@ export default function Shell({ children }) {
         abrirMenu={abrirMenu}
         setAbrirMenu={setAbrirMenu}
         ventasPeriodo={resumen?.kpis?.ventas_periodo || 0}
+        enLinea={enLinea}
+        colaPendiente={colaPendiente}
+        sincronizando={sincronizando}
+        reenviarCola={reenviarCola}
       />
     );
   }

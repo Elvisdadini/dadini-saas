@@ -17,7 +17,8 @@ function diasRestantes(hasta) {
 
 router.get('/', (req, res) => {
   const real = tenant.dbReal() || load();
-  const id = Number(req.user.sucursal_id || 1);
+  // Respeta el selector de sucursal (X-Sucursal-Id) resuelto por authRequired.
+  const id = Number(req.sucursal_id || req.user.sucursal_id || 1);
   const sucursal = (real.sucursales || []).find((s) => s.id === id) || {
     id: 1, nombre: 'Casa Matriz', codigo: 'CASA-MATRIZ', activa: true,
   };
