@@ -426,6 +426,11 @@ Página **Ventas → Mapa de zonas**: se elige una zona y se pulsa **Dibujar cua
 - Endpoints: `GET/POST /api/cambios`, `GET /:id`, `POST /:id/confirmar`, `POST /:id/rechazar`, `DELETE /:id`, `GET /cambios/catalogo`. El acceso también está en el encabezado de **Ventas** y en el menú principal.
 - **APK 21.0.6** (`versionCode 7`): compilada con keystore nuevo y publicada en `/uploads/apk/DADINI-SaaS-21.0.6.apk` (archivo versionado en el repo, sobrevive a reinicios). Al cambiar la firma, quienes tenían la versión anterior deben desinstalar antes de instalar. La contraseña del keystore no se versiona: guárdala fuera del repo.
 
+### Dueño del sistema invisible e intransferible
+
+- El rol **Dueño del sistema** y el usuario **Elvis01** solo existen para la sesión del dueño. `/api/usuarios` oculta ese usuario y ese rol a administradores y demás roles; los formularios de Administración y Permisos tampoco lo listan ni lo ofrecen como opción.
+- Ningún administrador de empresa puede crear un usuario con rol `dueno` ni cambiar el rol de otro usuario a `dueno`: la API responde **403**. Tampoco puede editar, bloquear, restablecer contraseña, cambiar permisos ni desactivar al usuario dueño. Solo Elvis01 puede gestionarlo.
+
 ### APK 21.0.7 — ubicación, cámara y velocidad
 
 - **Geolocalización nativa**: `DadiniBridge.ubicacion()` consulta GPS/red directamente desde Android antes de intentar `navigator.geolocation`, por lo que funciona en equipos como Infinix donde el WebView no responde a la API web. El permiso de geolocalización se recuerda.

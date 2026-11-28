@@ -56,10 +56,26 @@ function generarUsuario(db, nombre) {
   return candidato;
 }
 
+// El dueño del sistema y su rol son invisibles para todos los demás roles.
+const esDueno = (req) => req.user?.rol === 'dueno';
+function sinDueno(req, lista) {
+  return esDueno(req) ? lista : lista.filter((u) => u.rol !== 'dueno');
+}
+function noTocarDueno(req, usuarioId, res) {
+  if (esDueno(req)) return false;
+  const objetivo = require('../db').load().usuarios.find((u) => u.id === Number(usuarioId));
+  if (objetivo?.rol === 'dueno') {
+    res.status(403).json({ error: 'El usuario dueño del sistema solo puede ser gestionado por él mismo.' });
+    return true;
+  }
+  return false;
+}
+
 router.get('/', (req, res) => {
   const db = load();
   const { search, rol } = req.query;
-  let usuarios = db.usuarios.map(({ password, ...u }) => ({
+  const visibles = sinDueno(req, db.usuarios);
+  let usuarios = visibles.map(({ password, ...u }) => ({
     ...u,
     pedidos: db.pedidos.filter((p) => p.vendedor_id === u.id).length,
     ventas: db.pedidos.filter((p) => p.vendedor_id === u.id && p.estado !== 'cancelado').reduce((s, p) => s + p.total, 0),
@@ -68,11 +84,15 @@ router.get('/', (req, res) => {
   if (search) usuarios = usuarios.filter((u) => matches(`${u.nombre} ${u.email} ${u.cargo}`, search));
   return res.json({
     usuarios: usuarios.sort((a, b) => a.nombre.localeCompare(b.nombre)),
-    roles: ROLES,
+    roles: esDueno(req) ? ROLES : ROLES.filter((r) => r !== 'dueno'),
     plantillas: PLANTILLAS,
     modulos: MODULOS,
     acciones: ACCIONES,
-    resumen: { total: db.usuarios.length, activos: db.usuarios.filter((u) => u.activo).length, admins: db.usuarios.filter((u) => u.rol === 'admin').length },
+    resumen: {
+      total: visibles.length,
+      activos: visibles.filter((u) => u.activo).length,
+      admins: visibles.filter((u) => u.rol === 'admin').length,
+    },
   });
 });
 
@@ -149,10 +169,12 @@ router.post('/', (req, res) => {
 
 router.put('/:id', (req, res) => {
   const db = load();
+  if (noTocarDueno(req, req.params.id, res)) return;
   const user = db.usuarios.find((u) => u.id === Number(req.params.id));
   if (!user) return res.status(404).json({ error: 'Usuario no encontrado.' });
   const { nombre, email, usuario, rol, cargo, telefono, whatsapp, activo, pin } = req.body || {};
   if (rol && !ROLES.includes(rol)) return res.status(400).json({ error: 'Rol inválido.' });
+  if (rol === 'dueno' && !esDueno(req)) return res.status(403).json({ error: 'Solo el dueño del sistema puede asignar el rol de dueño.' });
   if (email && db.usuarios.some((u) => u.id !== user.id && u.email.toLowerCase() === String(email).toLowerCase())) {
     return res.status(400).json({ error: 'Ese correo ya está en uso.' });
   }
@@ -225,6 +247,7 @@ router.put('/:id', (req, res) => {
 
 router.patch('/:id/bloqueo', (req, res) => {
   const db = load();
+  if (noTocarDueno(req, req.params.id, res)) return;
   const user = db.usuarios.find((u) => u.id === Number(req.params.id));
   if (!user) return res.status(404).json({ error: 'Usuario no encontrado.' });
   if (user.id === req.user.id && req.body?.activo === false) return res.status(400).json({ error: 'No puedes bloquear tu propia cuenta.' });
@@ -239,6 +262,7 @@ router.patch('/:id/bloqueo', (req, res) => {
 
 router.post('/:id/password', (req, res) => {
   const db = load();
+  if (noTocarDueno(req, req.params.id, res)) return;
   const user = db.usuarios.find((u) => u.id === Number(req.params.id));
   if (!user) return res.status(404).json({ error: 'Usuario no encontrado.' });
   const nueva = req.body?.password || 'Dadini2026!';
@@ -253,6 +277,7 @@ router.post('/:id/password', (req, res) => {
 // próximo inicio de sesión (o al recargar /auth/me).
 router.patch('/:id/permisos', (req, res) => {
   const db = load();
+  if (noTocarDueno(req, req.params.id, res)) return;
   const user = db.usuarios.find((u) => u.id === Number(req.params.id));
   if (!user) return res.status(404).json({ error: 'Usuario no encontrado.' });
   if (user.rol === 'admin' || user.rol === 'dueno') return res.status(400).json({ error: 'Los administradores tienen todos los permisos.' });
@@ -275,6 +300,7 @@ router.patch('/:id/permisos', (req, res) => {
 
 router.delete('/:id', (req, res) => {
   const db = load();
+  if (noTocarDueno(req, req.params.id, res)) return;
   const user = db.usuarios.find((u) => u.id === Number(req.params.id));
   if (!user) return res.status(404).json({ error: 'Usuario no encontrado.' });
   if (user.id === req.user.id) return res.status(400).json({ error: 'No puedes eliminar tu propia cuenta.' });
@@ -288,3 +314,5 @@ router.delete('/:id', (req, res) => {
 });
 
 module.exports = router;
+module.exports.esDueno = esDueno;
+module.exports.sinDueno = sinDueno;

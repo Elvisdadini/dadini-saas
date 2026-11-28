@@ -2,10 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, Lock, RefreshCcw, ShieldCheck, Users } from 'lucide-react';
 import { api } from '../api';
 import { Badge, EmptyState, PageHeader, SkeletonRows, StatCard, Tabs, useToast } from '../ui';
-import { ROL_COLOR, ROL_LABEL } from '../auth';
+import { ROL_COLOR, ROL_LABEL, usuarioVisible, useAuth } from '../auth';
 
 export default function Permisos() {
   const toast = useToast();
+  const { user } = useAuth();
   const [cat, setCat] = useState(null);
   const [usuarios, setUsuarios] = useState([]);
   const [seleccionado, setSeleccionado] = useState(null);
@@ -19,10 +20,11 @@ export default function Permisos() {
     try {
       const [p, u] = await Promise.all([api.get('/permisos'), api.get('/usuarios')]);
       setCat(p);
-      setUsuarios(u.usuarios || []);
-      setSeleccionado((actual) => (u.usuarios || []).find((x) => x.id === actual?.id) || null);
+      const lista = (u.usuarios || []).filter((x) => usuarioVisible(x, user));
+      setUsuarios(lista);
+      setSeleccionado((actual) => lista.find((x) => x.id === actual?.id) || null);
     } catch (error) { toast(error.message, 'error'); } finally { setLoading(false); }
-  }, [toast]);
+  }, [toast, user]);
 
   useEffect(() => { cargar(); }, [cargar]);
 

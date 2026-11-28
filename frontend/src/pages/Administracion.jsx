@@ -5,7 +5,7 @@ import {
   ShieldCheck, UserPlus, Users, Database, ScrollText,
 } from 'lucide-react';
 import { api, qs } from '../api';
-import { ROL_COLOR, ROL_LABEL, useAuth } from '../auth';
+import { ROL_COLOR, ROL_LABEL, rolesVisibles, usuarioVisible, useAuth } from '../auth';
 import {
   Avatar, Badge, EmptyState, Estado, Fecha, Modal, Money, PageHeader, SkeletonRows, Tabs, useToast,
 } from '../ui';
@@ -52,7 +52,7 @@ export default function Administracion() {
     setLoading(true);
     try {
       const data = await api.get(`/usuarios${qs({ search, rol })}`);
-      setUsuarios(data.usuarios);
+      setUsuarios((data.usuarios || []).filter((u) => usuarioVisible(u, user)));
       setResumen(data.resumen);
       const [rep, veh, cat, per] = await Promise.all([api.get('/repartidores'), api.get('/vehiculos'), api.get('/categorias'), api.get('/permisos')]);
       setRepartidores(rep.repartidores || []);
@@ -240,7 +240,7 @@ export default function Administracion() {
                 <div className="search-box"><Search size={15} /><input className="input" placeholder="Buscar por nombre, correo o cargo…" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
                 <select className="select" value={rol} onChange={(e) => setRol(e.target.value)}>
                   <option value="todos">Todos los roles</option>
-                  {Object.entries(ROL_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                  {rolesVisibles(user).map((k) => <option key={k} value={k}>{ROL_LABEL[k]}</option>)}
                 </select>
               </div>
             </div>
@@ -249,7 +249,7 @@ export default function Administracion() {
                 <table className="data-table">
                   <thead><tr><th>Usuario</th><th>Rol</th><th>Cargo</th><th>Último acceso</th><th className="num">Ventas</th><th>Estado</th><th /></tr></thead>
                   <tbody>
-                    {usuarios.map((u) => (
+                    {usuarios.filter((u) => usuarioVisible(u, user)).map((u) => (
                       <tr key={u.id}>
                         <td><div className="inline" style={{ gap: 8 }}><Avatar name={u.nombre} size={31} tone={ROL_COLOR[u.rol] || 'navy'} /><div><span className="cell-strong">{u.nombre}</span><span className="cell-sub">{u.email}</span></div></div></td>
                         <td><Badge tone={ROL_COLOR[u.rol] || 'gray'}>{ROL_LABEL[u.rol] || u.rol}</Badge></td>
@@ -417,7 +417,7 @@ export default function Administracion() {
             <div className="field"><label>PIN (opcional)</label><input className="input" inputMode="numeric" value={form.pin} onChange={(e) => setForm({ ...form, pin: e.target.value })} placeholder="4 a 8 dígitos" /><span className="hint">Permite ingresar solo con PIN si elige esa opción.</span></div>
           </div>
           <div className="field-row">
-            <div className="field"><label>Rol de acceso</label><select className="select" value={form.rol} onChange={(e) => cambiarRol(e.target.value)}>{Object.entries(ROL_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select><span className="hint">Al elegir el rol se aplica en cascada su modelo de permisos.</span></div>
+            <div className="field"><label>Rol de acceso</label><select className="select" value={form.rol} onChange={(e) => cambiarRol(e.target.value)}>{rolesVisibles(user).map((k) => <option key={k} value={k}>{ROL_LABEL[k]}</option>)}</select><span className="hint">Al elegir el rol se aplica en cascada su modelo de permisos.</span></div>
             <div className="field"><label>Cargo</label><input className="input" value={form.cargo} onChange={(e) => setForm({ ...form, cargo: e.target.value })} /></div>
             {['ventas', 'preventista', 'vendedor_camion'].includes(form.rol) && (
               <>

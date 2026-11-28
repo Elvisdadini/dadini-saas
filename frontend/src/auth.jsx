@@ -16,6 +16,15 @@ export const ROL_LABEL = {
   contador: 'Contador / Contabilidad',
 };
 
+// El rol y el usuario dueño solo existen para el dueño actual (Elvis01).
+export function rolesVisibles(user) {
+  return Object.keys(ROL_LABEL).filter((rol) => rol !== 'dueno' || user?.rol === 'dueno');
+}
+
+export function usuarioVisible(usuario, user) {
+  return Boolean(usuario) && (usuario.rol !== 'dueno' || user?.rol === 'dueno');
+}
+
 export const ROL_COLOR = {
   admin: 'orange',
   dueno: 'purple',
