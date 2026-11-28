@@ -98,7 +98,7 @@ function MovilHub({ children, user, navegar, cerrarSesion, notificaciones, abrir
     ...grupo,
     items: grupo.items
       .filter((item) => grupo.group !== 'Análisis' || item.to === '/mi-reporte')
-      .filter((item) => puede(user, item.key) && (!item.roles || item.roles.includes(user?.rol))),
+      .filter((item) => puede(user, item.key) && (!item.roles || item.roles.includes(user?.rol) || ['admin', 'dueno'].includes(user?.rol))),
   })).filter((grupo) => grupo.items.length);
   const todos = grupos.flatMap((g) => g.items);
   const filtrados = busqueda.trim()
@@ -555,7 +555,7 @@ export default function Shell({ children }) {
           {NAV.map((group) => (
             <div key={group.group}>
               <span className="nav-label">{group.group}</span>
-              {group.items.filter((item) => puede(user, item.key) && (!item.roles || item.roles.includes(user?.rol))).map((item) => {
+              {group.items.filter((item) => puede(user, item.key) && (!item.roles || item.roles.includes(user?.rol) || ['admin', 'dueno'].includes(user?.rol))).map((item) => {
                 const Icon = item.icon;
                 const badge = item.badge === 'pendientes' ? pendientes : item.badge === 'rutas' ? rutas : 0;
                 return (
