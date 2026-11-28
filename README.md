@@ -426,6 +426,10 @@ Página **Ventas → Mapa de zonas**: se elige una zona y se pulsa **Dibujar cua
 - Endpoints: `GET/POST /api/cambios`, `GET /:id`, `POST /:id/confirmar`, `POST /:id/rechazar`, `DELETE /:id`, `GET /cambios/catalogo`. El acceso también está en el encabezado de **Ventas** y en el menú principal.
 - **APK 21.0.6** (`versionCode 7`): compilada con keystore nuevo y publicada en `/uploads/apk/DADINI-SaaS-21.0.6.apk` (archivo versionado en el repo, sobrevive a reinicios). Al cambiar la firma, quienes tenían la versión anterior deben desinstalar antes de instalar. La contraseña del keystore no se versiona: guárdala fuera del repo.
 
+### Carga operativa de demostración
+
+Los scripts `scripts/semilla-operativa.js`, `semilla-creditos.js` y `semilla-cobros.js` permiten volver a generar el escenario de prueba (15 clientes mayoristas de la Cancha R1 asignados a Karen, 10 ventas entregadas, 5 pedidos con entrega pendiente, 15 ventas a crédito con 5 cuentas por cobrar, 5 cobranzas de Karen y 5 del distribuidor al entregar, 1 cambio por producto mal envasado sin foto, compras recibidas y pendientes, pagos a proveedores y gastos de combustible/material de oficina). Usan la API con `API_URL` y no escriben archivos directamente.
+
 ### Notificaciones interactivas
 
 - Cada aviso del menú de campana es **clickeable**: al abrirlo se marca como leído y navega al módulo que lo origina (empresas → Sucursales, vencimientos → Kardex, QR → Nueva venta, cargas → Distribución, cobranzas → Cobranzas, visitas → Agenda, inventario → Inventario, objetivos → Mi reporte, contabilidad → Contabilidad). El destino se calcula en backend (`notificaciones-rutas.js`), así la web y la APK reciben la misma ruta.
