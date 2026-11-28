@@ -84,6 +84,115 @@ const NAV = [
   },
 ];
 
+// Interfaz propia para celular/tablet (WebView de la APK o pantallas < 900 px).
+// Usa exactamente el mismo NAV y la misma función puede(): ningún módulo
+// aparece si el administrador no lo autorizó. Los datos siguen viniendo de la
+// API, que filtra por sucursal/empresa, así una empresa nunca ve otra.
+function MovilHub({ children, user, navegar, cerrarSesion, notificaciones, abrirNotificacion, marcarLeidas, miEmpresa, sucursales, sucursalId, cambiarSucursal, pendientes, rutasActivas, vencidas, rutaActual, abrirMenu, setAbrirMenu, ventasPeriodo }) {
+  const [busqueda, setBusqueda] = useState('');
+  const [notifAbierta, setNotifAbierta] = useState(false);
+  const [perfilAbierto, setPerfilAbierto] = useState(false);
+  const esInicio = rutaActual === '/';
+  const grupos = NAV.map((grupo) => ({
+    ...grupo,
+    items: grupo.items.filter((item) => puede(user, item.key) && (!item.roles || item.roles.includes(user?.rol))),
+  })).filter((grupo) => grupo.items.length);
+  const todos = grupos.flatMap((g) => g.items);
+  const filtrados = busqueda.trim()
+    ? todos.filter((i) => `${etiquetaNav(i, user)} ${PAGE_TITLES[i.to]?.[1] || ''}`.toLowerCase().includes(busqueda.trim().toLowerCase()))
+    : todos;
+  const visibles = abrirMenu || busqueda.trim() ? filtrados : todos.slice(0, 0);
+
+  const tarjeta = (item) => {
+    const Icono = item.icon;
+    const numero = item.badge === 'pendientes' ? pendientes : item.badge === 'rutas' ? rutasActivas : 0;
+    const alerta = item.alert === 'vencidas' ? vencidas : 0;
+    return (
+      <button key={item.to} className="movil-card" onClick={() => { navegar(item.to); setAbrirMenu(false); setBusqueda(''); }}>
+        <span className="movil-card-icon"><Icono size={20} /></span>
+        <strong>{etiquetaNav(item, user)}</strong>
+        <small>{PAGE_TITLES[item.to]?.[1] || 'Ver módulo'}</small>
+        {(numero > 0 || alerta > 0) && <span className="movil-card-badge">{numero || alerta}</span>}
+      </button>
+    );
+  };
+
+  return (
+    <div className="movil-app">
+      <header className="movil-header">
+        <div className="movil-header-row">
+          <button className="movil-brand" onClick={() => navegar('/')}>
+            <img src="/logo-dadini-icon.png" alt="DADINI" />
+            <span><strong>DADINI</strong><small>{miEmpresa?.empresa || user?.empresa?.nombre || 'Gestión SaaS'}</small></span>
+          </button>
+          <div className="movil-header-actions">
+            <button className="movil-icon" aria-label="Notificaciones" onClick={() => setNotifAbierta(true)}>
+              <Bell size={19} />{notificaciones.length > 0 && <i />}
+            </button>
+            <button className="movil-icon" aria-label="Mi cuenta" onClick={() => setPerfilAbierto(true)}><UserRound size={19} /></button>
+          </div>
+        </div>
+        <div className="movil-search"><Search size={15} /><input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar una función…" /></div>
+        {sucursales.length > 1 && (
+          <select className="movil-sucursal" value={sucursalId || ''} onChange={(e) => cambiarSucursal(e.target.value)}>
+            {sucursales.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
+          </select>
+        )}
+      </header>
+
+      {esInicio && !busqueda.trim() && !abrirMenu && (
+        <section className="movil-resumen">
+          <div><span>Ventas del período</span><strong>Bs {Number(ventasPeriodo || 0).toFixed(2)}</strong></div>
+          <div><span>Usuarios</span><strong>{miEmpresa?.usuarios?.total ?? 0}{miEmpresa?.usuarios?.limites?.usuarios ? `/${miEmpresa.usuarios.limites.usuarios}` : ''}</strong></div>
+          <div><span>Vigencia</span><strong>{miEmpresa?.dias_restantes != null ? `${miEmpresa.dias_restantes} días` : 'Sin límite'}</strong></div>
+        </section>
+      )}
+
+      <main className="movil-main">
+        {esInicio && !busqueda.trim() && !abrirMenu && (
+          <>
+            <div className="movil-section-head"><h2>Tus funciones</h2><button onClick={() => setAbrirMenu(true)}>Ver todas <ArrowUpRight size={13} /></button></div>
+            <div className="movil-grid">{todos.slice(0, 8).map(tarjeta)}</div>
+            {grupos.map((grupo) => (
+              <section key={grupo.group} className="movil-grupo">
+                <h3>{grupo.group}</h3>
+                <div className="movil-grid">{grupo.items.map(tarjeta)}</div>
+              </section>
+            ))}
+          </>
+        )}
+        {(abrirMenu || busqueda.trim()) && (
+          <>
+            <div className="movil-section-head"><h2>{busqueda.trim() ? `Resultados para “${busqueda}”` : 'Todas las funciones'}</h2><button onClick={() => { setAbrirMenu(false); setBusqueda(''); }}>Cerrar <X size={13} /></button></div>
+            {visibles.length ? <div className="movil-grid">{visibles.map(tarjeta)}</div> : <p className="movil-vacio">No hay funciones con ese nombre.</p>}
+          </>
+        )}
+        {!esInicio && <div className="movil-pagina">{children}</div>}
+      </main>
+
+      <nav className="movil-bottom">
+        <button className={esInicio && !abrirMenu ? 'active' : ''} onClick={() => { navegar('/'); setAbrirMenu(false); }}><LayoutDashboard size={19} /><span>Inicio</span></button>
+        <button className={rutaActual === '/ventas/nueva' ? 'active' : ''} onClick={() => navegar('/ventas/nueva')}><ShoppingCart size={19} /><span>Vender</span></button>
+        <button className={rutaActual === '/mi-reporte' ? 'active' : ''} onClick={() => navegar('/mi-reporte')}><BarChart3 size={19} /><span>Mi reporte</span></button>
+        <button className={abrirMenu ? 'active' : ''} onClick={() => setAbrirMenu((v) => !v)}><Menu size={19} /><span>Funciones</span></button>
+      </nav>
+
+      <Modal open={notifAbierta} onClose={() => setNotifAbierta(false)} title="Notificaciones" footer={notificaciones.length ? <button className="btn btn-ghost" onClick={() => { marcarLeidas(); setNotifAbierta(false); }}>Marcar leídas</button> : null}>
+        {!notificaciones.length && <p className="small muted">Todo al día.</p>}
+        {notificaciones.map((n) => <button key={n.id} className="btn btn-ghost btn-block" onClick={() => { abrirNotificacion(n); setNotifAbierta(false); }}><strong>{n.titulo}</strong><span className="cell-sub">{n.detalle}</span></button>)}
+      </Modal>
+      <Modal open={perfilAbierto} onClose={() => setPerfilAbierto(false)} title={user?.nombre || 'Mi cuenta'} subtitle={ROL_LABEL[user?.rol] || user?.rol}
+        footer={<button className="btn btn-danger-soft" onClick={cerrarSesion}><LogOut size={14} /> Cerrar sesión</button>}>
+        <div className="form-stack">
+          <div className="mini-stat"><span>Empresa</span><strong>{miEmpresa?.empresa || '—'}</strong></div>
+          <div className="mini-stat"><span>Módulos activos</span><strong>{(miEmpresa?.modulos || []).join(', ') || 'Según permisos'}</strong></div>
+          <p className="hint">Creado por DADINI S STORE</p>
+        </div>
+      </Modal>
+    </div>
+  );
+}
+
 const ROLES_MIS = ['ventas', 'preventista', 'vendedor_camion', 'distribucion', 'cobranzas'];
 const ETIQUETAS_MIS = {
   '/ventas': 'Mis ventas',
@@ -188,6 +297,13 @@ export default function Shell({ children }) {
   const [colaPendiente, setColaPendiente] = useState(0);
   const [sincronizando, setSincronizando] = useState(null);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [abrirMenu, setAbrirMenu] = useState(false);
+  const esMovilAhora = () => typeof window !== 'undefined' && (
+    /DadiniSaasApp|Android|iPhone|iPad/i.test(navigator.userAgent)
+    || window.innerWidth < 900
+    || new URLSearchParams(window.location.search).has('movil')
+  );
+  const [esMovil, setEsMovil] = useState(esMovilAhora);
   const [userOpen, setUserOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [notifs, setNotifs] = useState([]);
@@ -353,6 +469,37 @@ export default function Shell({ children }) {
       setSyncError(error.message);
     }
   };
+
+  useEffect(() => {
+    const actualizar = () => setEsMovil(esMovilAhora());
+    window.addEventListener('resize', actualizar);
+    return () => window.removeEventListener('resize', actualizar);
+  }, []);
+
+  if (esMovil) {
+    return (
+      <MovilHub
+        children={children}
+        user={user}
+        navegar={navigate}
+        cerrarSesion={logout}
+        notificaciones={notifs}
+        abrirNotificacion={abrirNotificacion}
+        marcarLeidas={markRead}
+        miEmpresa={miEmpresa}
+        sucursales={sucursales}
+        sucursalId={sucursalId}
+        cambiarSucursal={cambiarSucursal}
+        pendientes={resumen?.kpis?.pedidos_pendientes || 0}
+        rutasActivas={resumen?.rutas?.filter((r) => r.estado === 'en_camino').length || 0}
+        vencidas={resumen?.kpis?.cobranzas_vencidas || 0}
+        rutaActual={location.pathname}
+        abrirMenu={abrirMenu}
+        setAbrirMenu={setAbrirMenu}
+        ventasPeriodo={resumen?.kpis?.ventas_periodo || 0}
+      />
+    );
+  }
 
   const pageBase = PAGE_TITLES[location.pathname] || (location.pathname.startsWith('/ventas/') ? ['Detalle de venta', 'Ventas'] : location.pathname.startsWith('/distribucion/') ? ['Detalle de ruta', 'Distribución'] : ['DADINI SaaS', 'Panel']);
   const page = tituloSegunRol(location.pathname, pageBase, user);
