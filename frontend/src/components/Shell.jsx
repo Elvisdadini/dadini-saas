@@ -164,7 +164,6 @@ function MovilHub({ children, user, navegar, cerrarSesion, notificaciones, abrir
         {esInicio && !busqueda.trim() && !abrirMenu && (
           <>
             <div className="movil-section-head"><h2>Tus funciones</h2><button onClick={() => setAbrirMenu(true)}>Ver todas <ArrowUpRight size={13} /></button></div>
-            <div className="movil-grid">{todos.slice(0, 8).map(tarjeta)}</div>
             {grupos.map((grupo) => (
               <section key={grupo.group} className="movil-grupo">
                 <h3>{grupo.group}</h3>
