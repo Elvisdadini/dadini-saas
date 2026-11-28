@@ -31,7 +31,6 @@ const NAV = [
       { to: '/clientes', label: 'Clientes', icon: Users, key: 'clientes' },
       { to: '/clientes/categorias', label: 'Categorías', icon: Tag, key: 'clientes' },
       { to: '/cobranzas', label: 'Cobranzas', labelVendedor: 'Mis créditos', icon: Wallet, key: 'cobranzas', alert: 'vencidas' },
-      { to: '/caja', label: 'Caja y arqueo', icon: Wallet, key: 'cobranzas' },
     ],
   },
   { group: 'Logística', items: [
