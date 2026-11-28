@@ -21,6 +21,26 @@ export async function optimizarImagen(archivo, maxLado = 800, calidad = 0.8) {
   return datos;
 }
 
+// En la APK, abrir la cámara directamente (sin pasar por la galería) mediante
+// el puente nativo. En navegador se usa el input con capture="environment".
+export function esApk() {
+  return typeof navigator !== 'undefined' && /DadiniSaasApp/i.test(navigator.userAgent);
+}
+
+export function tomarFotoMovil() {
+  return new Promise((resolve) => {
+    const puente = typeof window !== 'undefined' ? window.DadiniBridge : null;
+    if (!puente?.tomarFoto) return resolve(null);
+    try {
+      window.__dadiniFoto = (datos) => resolve(datos || null);
+      puente.tomarFoto();
+    } catch (error) {
+      window.__dadiniFoto = null;
+      resolve(null);
+    }
+  });
+}
+
 // Color promedio de una imagen (para comparación visual rápida en el POS).
 export function colorPromedio(imagen, lado = 24) {
   const lienzo = document.createElement('canvas');

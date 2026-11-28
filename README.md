@@ -426,6 +426,13 @@ Página **Ventas → Mapa de zonas**: se elige una zona y se pulsa **Dibujar cua
 - Endpoints: `GET/POST /api/cambios`, `GET /:id`, `POST /:id/confirmar`, `POST /:id/rechazar`, `DELETE /:id`, `GET /cambios/catalogo`. El acceso también está en el encabezado de **Ventas** y en el menú principal.
 - **APK 21.0.6** (`versionCode 7`): compilada con keystore nuevo y publicada en `/uploads/apk/DADINI-SaaS-21.0.6.apk` (archivo versionado en el repo, sobrevive a reinicios). Al cambiar la firma, quienes tenían la versión anterior deben desinstalar antes de instalar. La contraseña del keystore no se versiona: guárdala fuera del repo.
 
+### APK 21.0.7 — ubicación, cámara y velocidad
+
+- **Geolocalización nativa**: `DadiniBridge.ubicacion()` consulta GPS/red directamente desde Android antes de intentar `navigator.geolocation`, por lo que funciona en equipos como Infinix donde el WebView no responde a la API web. El permiso de geolocalización se recuerda.
+- **Cámara directa**: `DadiniBridge.tomarFoto()` y `capture="environment"` abren la cámara sin pasar por la galería en cambios de producto y fotos de entrega. El puente devuelve la foto comprimida como data URL.
+- **Análisis en la app**: en la interfaz móvil solo aparece **Mi reporte**; los reportes generales y automáticos quedan fuera del menú de la APK.
+- **POS más rápido**: al registrar el pedido el carrito se limpia de inmediato y la venta no espera a la red; el comprobante se genera en segundo plano y en la APK **no abre WhatsApp automáticamente** (evita que la app salga a otra aplicación).
+
 ### Carga operativa de demostración
 
 Los scripts `scripts/semilla-operativa.js`, `semilla-creditos.js` y `semilla-cobros.js` permiten volver a generar el escenario de prueba (15 clientes mayoristas de la Cancha R1 asignados a Karen, 10 ventas entregadas, 5 pedidos con entrega pendiente, 15 ventas a crédito con 5 cuentas por cobrar, 5 cobranzas de Karen y 5 del distribuidor al entregar, 1 cambio por producto mal envasado sin foto, compras recibidas y pendientes, pagos a proveedores y gastos de combustible/material de oficina). Usan la API con `API_URL` y no escriben archivos directamente.

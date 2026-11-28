@@ -16,7 +16,22 @@ export function distanciaMetros(a, b) {
   return Math.round(2 * R * Math.asin(Math.sqrt(h)));
 }
 
+// En la APK se usa primero el proveedor nativo: en equipos como Infinix el
+// navigator.geolocation del WebView falla aunque el permiso esté concedido.
+function ubicacionNativa() {
+  const puente = typeof window !== 'undefined' ? window.DadiniBridge : null;
+  if (!puente?.ubicacion) return null;
+  try {
+    const texto = puente.ubicacion();
+    if (!texto) return null;
+    const datos = JSON.parse(texto);
+    return esCoordenaValida(datos.latitud, datos.longitud) ? datos : null;
+  } catch (error) { return null; }
+}
+
 export function obtenerUbicacion(opciones = {}) {
+  const nativa = ubicacionNativa();
+  if (nativa) return Promise.resolve(nativa);
   return new Promise((resolve, reject) => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       reject(new Error('Tu dispositivo no permite geolocalización. Ingresa las coordenadas manualmente.'));

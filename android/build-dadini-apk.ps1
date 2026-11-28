@@ -13,8 +13,8 @@
 # ============================================================
 param(
   [string]$OutputPath = '',
-  [string]$VersionName = '21.0.6',
-  [int]$VersionCode = 7
+  [string]$VersionName = '21.0.7',
+  [int]$VersionCode = 8
 )
 
 $ErrorActionPreference = 'Stop'
@@ -26,7 +26,7 @@ $classesDir = Join-Path $buildDir 'classes'
 $dexDir = Join-Path $buildDir 'dex'
 
 if (-not $OutputPath) {
-  $OutputPath = Join-Path $PSScriptRoot '..\backend\assets\apk\DADINI-SaaS-21.0.6.apk'
+  $OutputPath = Join-Path $PSScriptRoot '..\backend\assets\apk\DADINI-SaaS-21.0.7.apk'
 }
 $OutputPath = [System.IO.Path]::GetFullPath($OutputPath)
 

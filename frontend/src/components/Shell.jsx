@@ -92,9 +92,13 @@ function MovilHub({ children, user, navegar, cerrarSesion, notificaciones, abrir
   const [notifAbierta, setNotifAbierta] = useState(false);
   const [perfilAbierto, setPerfilAbierto] = useState(false);
   const esInicio = rutaActual === '/';
+  // En la app el análisis es personal: solo Mi reporte, nunca los reportes
+  // generales ni los automáticos de la empresa.
   const grupos = NAV.map((grupo) => ({
     ...grupo,
-    items: grupo.items.filter((item) => puede(user, item.key) && (!item.roles || item.roles.includes(user?.rol))),
+    items: grupo.items
+      .filter((item) => grupo.group !== 'Análisis' || item.to === '/mi-reporte')
+      .filter((item) => puede(user, item.key) && (!item.roles || item.roles.includes(user?.rol))),
   })).filter((grupo) => grupo.items.length);
   const todos = grupos.flatMap((g) => g.items);
   const filtrados = busqueda.trim()

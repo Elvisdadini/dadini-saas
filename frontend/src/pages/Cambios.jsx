@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BadgeCheck, Camera, CheckCircle2, Clock3, PackageCheck, Plus, RefreshCcw, Trash2, Undo2, XCircle } from 'lucide-react';
 import { api } from '../api';
+import { esApk, tomarFotoMovil } from '../imagen';
 import { useAuth } from '../auth';
 import { Badge, Confirm, EmptyState, Fecha, Modal, PageHeader, SkeletonRows, StatCard, useToast } from '../ui';
 
@@ -50,6 +51,12 @@ export default function Cambios() {
       lector.readAsDataURL(archivo);
     });
     setter((f) => ({ ...f, [clave]: dato }));
+  };
+
+  const capturar = async (clave, setter) => {
+    const datos = await tomarFotoMovil();
+    if (datos) setter((f) => ({ ...f, [clave]: datos }));
+    else toast('No se pudo abrir la cámara.', 'error');
   };
 
   const guardar = async () => {
@@ -173,7 +180,14 @@ export default function Cambios() {
           </div>
           <div className="field"><label>Razón del cambio</label><select className="select" value={form.motivo} onChange={(e) => setForm({ ...form, motivo: e.target.value })}>{catalogo.motivos.map((m) => <option key={m.clave} value={m.clave}>{m.label}</option>)}</select></div>
           <div className="field"><label>Detalle</label><textarea className="textarea" value={form.razon} onChange={(e) => setForm({ ...form, razon: e.target.value })} placeholder="Describe el defecto, vencimiento, rotación o error en el pedido" /></div>
-          <div className="field"><label>Foto del producto</label><input className="input" type="file" accept="image/*" onChange={(e) => leerFoto(e, 'foto', setForm)} />{form.foto && <img src={form.foto} alt="Vista previa" style={{ maxWidth: '100%', maxHeight: 180, borderRadius: 8 }} />}</div>
+          <div className="field"><label>Foto del producto</label>
+            {esApk() ? (
+              <button className="btn btn-outline btn-block" onClick={() => capturar('foto', setForm)}><Camera size={14} /> Tomar foto con la cámara</button>
+            ) : (
+              <input className="input" type="file" accept="image/*" capture="environment" onChange={(e) => leerFoto(e, 'foto', setForm)} />
+            )}
+            {form.foto && <img src={form.foto} alt="Vista previa" style={{ maxWidth: '100%', maxHeight: 180, borderRadius: 8 }} />}
+          </div>
         </div>
       </Modal>
 
@@ -184,7 +198,13 @@ export default function Cambios() {
           <div className="notice notice-info"><BadgeCheck size={15} /> El backend rechazará la confirmación si el producto entregado no coincide con el que registró el vendedor.</div>
           <div className="field"><label>Producto esperado</label><input className="input" readOnly value={confirmar?.reemplazo_nombre || confirmar?.producto_nombre || ''} /></div>
           <div className="field"><label>Producto que entregaste</label><select className="select" value={confirmar?.producto_entregado_id || ''} onChange={(e) => setConfirmar({ ...confirmar, producto_entregado_id: e.target.value })}>{productos.map((p) => <option key={p.id} value={p.id}>{p.sku} · {p.nombre}</option>)}</select></div>
-          <div className="field"><label>Foto del producto entregado (opcional)</label><input className="input" type="file" accept="image/*" onChange={(e) => leerFoto(e, 'foto_entrega', setConfirmar)} /></div>
+          <div className="field"><label>Foto del producto entregado (opcional)</label>
+            {esApk() ? (
+              <button className="btn btn-outline btn-block" onClick={() => capturar('foto_entrega', setConfirmar)}><Camera size={14} /> Tomar foto con la cámara</button>
+            ) : (
+              <input className="input" type="file" accept="image/*" capture="environment" onChange={(e) => leerFoto(e, 'foto_entrega', setConfirmar)} />
+            )}
+          </div>
           <div className="field"><label>Nota de verificación</label><textarea className="textarea" value={confirmar?.nota || ''} onChange={(e) => setConfirmar({ ...confirmar, nota: e.target.value })} /></div>
         </div>
       </Modal>

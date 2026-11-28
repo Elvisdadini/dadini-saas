@@ -9,6 +9,7 @@ import { puede, useAuth } from '../auth';
 import Mapa from '../components/Mapa';
 import SensorPOS from '../components/SensorPOS';
 import { distanciaMetros, esCoordenaValida, formatoCoords, obtenerUbicacion } from '../geo';
+import { esApk } from '../imagen';
 import { Badge, EmptyState, Modal, Money, PageHeader, SkeletonRows, useToast } from '../ui';
 
 const CANALES = [
@@ -60,7 +61,7 @@ export default function VentaNueva() {
   const [clienteModal, setClienteModal] = useState(false);
   const [clienteForm, setClienteForm] = useState({ nombre: '', razon_social: '', nit: '', ci: '', telefono: '', whatsapp: '', direccion: '', tipo: 'minorista' });
   const [facturaForm, setFacturaForm] = useState({ razon_social: '', nit: '' });
-  const [autoWhatsapp, setAutoWhatsapp] = useState(true);
+  const [autoWhatsapp, setAutoWhatsapp] = useState(!esApk());
   const [ultimaVenta, setUltimaVenta] = useState(null);
   const leerRef = useRef(null);
   const [form, setForm] = useState({
@@ -363,7 +364,7 @@ export default function VentaNueva() {
         tipo: 'pedido', pedido_id: pedido.id, cliente_id: pedido.cliente_id,
         telefono, mensaje: `Hola ${cliente?.nombre || 'cliente'}, su comprobante DADINI ${pedido.codigo} por Bs ${Number(pedido.total || 0).toFixed(2)}. ${pedido.documento_entrega === 'factura_siat' ? 'Factura con registro en el SIN.' : 'Comprobante de entrega.'} Gracias por comprar DADINI.`,
       });
-      if (abrir && r.url) window.open(r.url, '_blank', 'noopener,noreferrer');
+      if (abrir && r.url && !esApk()) window.open(r.url, '_blank', 'noopener,noreferrer');
       return r.url;
     } catch (error) { toast(error.message, 'error'); return null; }
   };
@@ -416,9 +417,10 @@ export default function VentaNueva() {
       toast(`Venta ${data.pedido.codigo} registrada · lista para otra venta`);
       setUltimaVenta(data.pedido);
       setTelComprobante(data.pedido.whatsapp_cliente || cliente?.whatsapp || cliente?.telefono || '');
-      const telefono = data.pedido.whatsapp_cliente || cliente?.whatsapp || cliente?.telefono || '';
-      if (autoWhatsapp && telefono) await enviarComprobante(data.pedido, telefono, true);
+      // El carrito se limpia de inmediato: la siguiente venta no espera a la red.
       reiniciarParaOtraVenta();
+      const telefono = data.pedido.whatsapp_cliente || cliente?.whatsapp || cliente?.telefono || '';
+      if (autoWhatsapp && telefono) enviarComprobante(data.pedido, telefono, false).catch(() => {});
       if (params.get('from') === 'mapa') {
         try {
           await api.post('/visitas', {

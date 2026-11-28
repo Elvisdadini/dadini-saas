@@ -3,6 +3,13 @@ package bo.dadini.saas.app;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.location.Location;
+import android.location.LocationManager;
+import android.provider.MediaStore;
+import android.util.Base64;
+import org.json.JSONObject;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -52,6 +59,7 @@ public class MainActivity extends Activity {
     private static final String SITE_URL = "https://dadini-saas.onrender.com";
     private static final String SITE_HOST = "dadini-saas.onrender.com";
     private static final int FILE_CHOOSER_REQUEST = 4321;
+    private static final int CAMARA_REQUEST = 4322;
     private static final int PERMISOS_REQUEST = 1001;
 
     private WebView webView;
@@ -59,6 +67,7 @@ public class MainActivity extends Activity {
     private LinearLayout errorView;
     private TextView loadingText;
     private ValueCallback<Uri[]> filePathCallback;
+    private boolean fotoDesdePuente;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -80,6 +89,19 @@ public class MainActivity extends Activity {
             @JavascriptInterface
             public void notificar(String titulo, String detalle, String url) {
                 mostrarNotificacion(titulo, detalle, url);
+            }
+
+            // Ubicación nativa: los WebView de algunos equipos (Infinix) no
+            // responden navigator.geolocation aunque el permiso esté concedido.
+            @JavascriptInterface
+            public String ubicacion() {
+                return ubicacionNativa();
+            }
+
+            // Abre la cámara directamente y devuelve la foto por data URL.
+            @JavascriptInterface
+            public void tomarFoto() {
+                abrirCamara(true);
             }
         }, "DadiniBridge");
         webView.setBackgroundColor(Color.WHITE);
@@ -107,7 +129,7 @@ public class MainActivity extends Activity {
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
         settings.setRenderPriority(WebSettings.RenderPriority.HIGH);
         settings.setGeolocationEnabled(true);
-        settings.setUserAgentString(settings.getUserAgentString() + " DadiniSaasApp/21.0.5");
+        settings.setUserAgentString(settings.getUserAgentString() + " DadiniSaasApp/21.0.7");
 
         // Los service workers vienen desactivados en WebView. Se habilitan con
         // un ServiceWorkerClient que delega las peticiones a la red.
@@ -276,7 +298,7 @@ public class MainActivity extends Activity {
             @Override
             public void onGeolocationPermissionsShowPrompt(final String origin,
                                                            final GeolocationPermissions.Callback callback) {
-                callback.invoke(origin, esOrigenPermitido(origin), false);
+                callback.invoke(origin, esOrigenPermitido(origin), true);
             }
 
             @Override
@@ -285,6 +307,8 @@ public class MainActivity extends Activity {
                 if (filePathCallback != null) filePathCallback.onReceiveValue(null);
                 filePathCallback = callback;
                 try {
+                    // capture="environment": abrir la cámara directo, sin galería.
+                    if (params.isCaptureEnabled()) { abrirCamara(false); return true; }
                     startActivityForResult(params.createIntent(), FILE_CHOOSER_REQUEST);
                     return true;
                 } catch (Exception e) {
@@ -325,6 +349,61 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+    }
+
+    private String ubicacionNativa() {
+        try {
+            LocationManager manager = (LocationManager) getSystemService(LOCATION_SERVICE);
+            if (manager == null) return null;
+            Location mejor = null;
+            String[] proveedores = {LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER};
+            for (String proveedor : proveedores) {
+                try {
+                    if (!manager.isProviderEnabled(proveedor)) continue;
+                    Location ubicacion = manager.getLastKnownLocation(proveedor);
+                    if (ubicacion != null && (mejor == null || ubicacion.getTime() > mejor.getTime())) mejor = ubicacion;
+                } catch (SecurityException ignorado) { }
+            }
+            if (mejor == null) return null;
+            JSONObject json = new JSONObject();
+            json.put("latitud", Math.round(mejor.getLatitude() * 1e6) / 1e6);
+            json.put("longitud", Math.round(mejor.getLongitude() * 1e6) / 1e6);
+            json.put("precision", Math.round(mejor.getAccuracy()));
+            json.put("origen", "gps");
+            return json.toString();
+        } catch (Exception error) {
+            return null;
+        }
+    }
+
+    private void abrirCamara(boolean desdePuente) {
+        Intent camara = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+        if (camara.resolveActivity(getPackageManager()) == null) {
+            if (desdePuente) webView.evaluateJavascript("window.__dadiniFoto&&window.__dadiniFoto('')", null);
+            else if (filePathCallback != null) { filePathCallback.onReceiveValue(null); filePathCallback = null; }
+            return;
+        }
+        fotoDesdePuente = desdePuente;
+        startActivityForResult(camara, CAMARA_REQUEST);
+    }
+
+    private String fotoComoDataUrl(Intent datos) {
+        try {
+            if (datos == null || datos.getExtras() == null) return "";
+            Object valor = datos.getExtras().get("data");
+            if (!(valor instanceof Bitmap)) return "";
+            Bitmap foto = (Bitmap) valor;
+            int lado = 1000;
+            float escala = Math.min(1f, (float) lado / Math.max(foto.getWidth(), foto.getHeight()));
+            Bitmap reducida = Bitmap.createScaledBitmap(foto,
+                Math.max(1, Math.round(foto.getWidth() * escala)),
+                Math.max(1, Math.round(foto.getHeight() * escala)), true);
+            java.io.ByteArrayOutputStream salida = new java.io.ByteArrayOutputStream();
+            reducida.compress(Bitmap.CompressFormat.JPEG, 80, salida);
+            return "data:image/jpeg;base64," + Base64.encodeToString(salida.toByteArray(), Base64.NO_WRAP);
+        } catch (Exception error) {
+            return "";
+        }
     }
 
     private void mostrarError() {
@@ -413,6 +492,31 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == CAMARA_REQUEST) {
+            String imagen = fotoComoDataUrl(data);
+            if (fotoDesdePuente) {
+                webView.evaluateJavascript("(function(){var f=window.__dadiniFoto;window.__dadiniFoto=null;if(f)f(" + JSONObject.quote(imagen) + ")})()", null);
+            } else if (filePathCallback != null) {
+                Uri resultado = null;
+                if (resultCode == RESULT_OK && data != null) {
+                    resultado = data.getData();
+                    if (resultado == null && data.getExtras() != null
+                        && data.getExtras().get("data") instanceof Bitmap) {
+                        try {
+                            java.io.File archivo = new java.io.File(getCacheDir(), "camara_" + System.currentTimeMillis() + ".jpg");
+                            java.io.OutputStream salida = new java.io.FileOutputStream(archivo);
+                            ((Bitmap) data.getExtras().get("data")).compress(Bitmap.CompressFormat.JPEG, 85, salida);
+                            salida.close();
+                            resultado = Uri.fromFile(archivo);
+                        } catch (Exception ignorado) { }
+                    }
+                }
+                filePathCallback.onReceiveValue(resultado == null ? null : new Uri[]{resultado});
+                filePathCallback = null;
+            }
+            fotoDesdePuente = false;
+            return;
+        }
         if (requestCode == FILE_CHOOSER_REQUEST) {
             if (filePathCallback == null) return;
             Uri[] results = null;
