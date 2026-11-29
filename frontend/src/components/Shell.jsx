@@ -313,9 +313,10 @@ export default function Shell({ children }) {
   const [notifOpen, setNotifOpen] = useState(false);
   const [abrirMenu, setAbrirMenu] = useState(false);
   const esMovilAhora = () => typeof window !== 'undefined' && (
-    /DadiniSaasApp|Android|iPhone|iPad/i.test(navigator.userAgent)
-    || window.innerWidth < 900
-    || new URLSearchParams(window.location.search).has('movil')
+    !new URLSearchParams(window.location.search).has('escritorio')
+    && (/DadiniSaasApp|Android|iPhone|iPad/i.test(navigator.userAgent)
+      || window.innerWidth < 900
+      || new URLSearchParams(window.location.search).has('movil'))
   );
   const [esMovil, setEsMovil] = useState(esMovilAhora);
   const [userOpen, setUserOpen] = useState(false);
