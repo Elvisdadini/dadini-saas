@@ -8,7 +8,7 @@ test('distribuidor solo entrega: no puede crear ventas', () => {
   assert.equal(p.includes('ventas.crear'), false);
   assert.equal(p.includes('venta_nueva'), false);
   assert.equal(p.includes('ventas.ver'), true);
-  assert.equal(p.includes('devoluciones'), true);
+  assert.equal(p.includes('devoluciones.ver'), true);
   assert.equal(p.includes('cobranzas.registrar'), true);
 });
 
