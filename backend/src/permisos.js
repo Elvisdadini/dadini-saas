@@ -132,7 +132,7 @@ const PLANTILLAS = [
       ...expandir('mi_camion', ['ver', 'crear'], ['mi_camion.realizar_ventas']),
       'catalogo.ver', 'catalogo.compartir_whatsapp',
       ...expandir('cambios', ['ver', 'crear']),
-      ...expandir('cobranzas', ['ver']),
+      ...expandir('cobranzas', ['ver', 'crear'], ['cobranzas.registrar', 'cobranzas.mis_comprobantes']),
       ...PERMISOS_MI_REPORTE,
     ],
   },
@@ -198,7 +198,7 @@ const TECHO_POR_ROL = {
     'rutas_venta', 'objetivos', 'bi', 'visitas', 'whatsapp', 'notificaciones', 'reportes', 'geocerca', 'mi_reporte'],
   preventista: ['dashboard', 'ventas', 'venta_nueva', 'clientes', 'cobranzas', 'catalogo.ver', 'catalogo.compartir_whatsapp', 'cambios',
     'rutas_venta', 'distribucion', 'objetivos', 'bi', 'visitas', 'whatsapp', 'notificaciones', 'reportes', 'geocerca', 'mi_reporte'],
-  vendedor_camion: ['dashboard', 'ventas', 'venta_nueva', 'clientes', 'mi_camion', 'cambios', 'catalogo.ver', 'catalogo.compartir_whatsapp',
+  vendedor_camion: ['dashboard', 'ventas', 'venta_nueva', 'clientes', 'cobranzas', 'cobranzas.registrar', 'mi_camion', 'cambios', 'catalogo.ver', 'catalogo.compartir_whatsapp',
     'objetivos', 'bi', 'visitas', 'whatsapp', 'notificaciones', 'geocerca', 'mi_reporte'],
   distribucion: ['dashboard', 'ventas.ver', 'clientes', 'cobranzas', 'cobranzas.registrar', 'distribucion', 'devoluciones', 'cambios', 'catalogo.ver', 'catalogo.compartir_whatsapp', 'visitas',
     'whatsapp', 'notificaciones', 'objetivos', 'bi', 'logistica', 'geocerca', 'mi_reporte'],
@@ -207,7 +207,7 @@ const TECHO_POR_ROL = {
   supervisor: ['dashboard', 'ventas', 'clientes', 'cobranzas', 'distribucion', 'inventario', 'kardex',
     'caja', 'objetivos', 'bi', 'visitas', 'whatsapp', 'notificaciones', 'reportes', 'catalogo',
     'logistica', 'cambios', 'rutas_venta', 'geocerca', 'mi_camion', 'datos.ver_todos'],
-  cobranzas: ['dashboard', 'cobranzas', 'clientes', 'ventas', 'caja', 'bi', 'notificaciones',
+  cobranzas: ['dashboard', 'cobranzas', 'clientes', 'ventas.ver', 'caja', 'bi', 'notificaciones',
     'whatsapp', 'reportes', 'objetivos', 'mi_reporte', 'catalogo.ver', 'catalogo.compartir_whatsapp'],
   contador: ['dashboard', 'ventas', 'clientes', 'caja', 'cobranzas', 'gastos', 'ordenes_pago',
     'fiscal', 'reportes', 'contabilidad', 'finanzas.ver_margenes', 'inventario.ver_costos',
@@ -302,6 +302,8 @@ function asegurarEstructura(db) {
       // El preventista inicia su ruta para tomar pedidos; el distribuidor
       // SOLO entrega, por eso no conserva permisos de creación de ventas.
       if (u.rol === 'preventista') nuevos.push('distribucion', 'distribucion.crear', 'distribucion.editar');
+      if (u.rol === 'vendedor_camion') nuevos.push('cobranzas.registrar');
+      if (u.rol === 'cobranzas') u.permisos = u.permisos.filter((c) => !['ventas.crear', 'venta_nueva'].includes(c));
       if (u.rol === 'distribucion') {
         u.permisos = u.permisos.filter((c) => !['ventas.crear', 'venta_nueva'].includes(c));
         if (!u.permisos.includes('devoluciones.ver')) u.permisos.push('devoluciones.ver', 'devoluciones.crear');

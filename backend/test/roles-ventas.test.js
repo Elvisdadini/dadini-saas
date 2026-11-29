@@ -19,5 +19,9 @@ test('preventista inicia ruta y toma pedidos; post-venta y venta directa tambié
   assert.equal(preventista.includes('ventas.crear'), true);
   assert.equal(preventista.includes('distribucion.crear'), true);
   assert.equal(TECHO_POR_ROL.ventas.includes('venta_nueva'), true);
-  assert.equal(TECHO_POR_ROL.vendedor_camion.includes('venta_nueva'), true);
+  const camion = permisosUsuario({ rol: 'vendedor_camion', permisos: [...TODOS] });
+  assert.equal(camion.includes('venta_nueva'), true);
+  assert.equal(camion.includes('cobranzas.registrar'), true);
+  const cobrador = permisosUsuario({ rol: 'cobranzas', permisos: [...TODOS] });
+  assert.equal(cobrador.includes('ventas.crear'), false);
 });
