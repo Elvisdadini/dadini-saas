@@ -426,6 +426,16 @@ Página **Ventas → Mapa de zonas**: se elige una zona y se pulsa **Dibujar cua
 - Endpoints: `GET/POST /api/cambios`, `GET /:id`, `POST /:id/confirmar`, `POST /:id/rechazar`, `DELETE /:id`, `GET /cambios/catalogo`. El acceso también está en el encabezado de **Ventas** y en el menú principal.
 - **APK 21.0.6** (`versionCode 7`): compilada con keystore nuevo y publicada en `/uploads/apk/DADINI-SaaS-21.0.6.apk` (archivo versionado en el repo, sobrevive a reinicios). Al cambiar la firma, quienes tenían la versión anterior deben desinstalar antes de instalar. La contraseña del keystore no se versiona: guárdala fuera del repo.
 
+### Roles de venta y cobranzas (regla de negocio)
+
+- **Vendedor post-venta** (`ventas`): mostrador/tienda; registra venta instantánea con stock y cobro.
+- **Preventista** (`preventista`): ruta y clientes asignados; puede **iniciar ruta**, registrar pedidos (preventa: **no descuenta stock ni cobra al momento**, entrega al día siguiente) y cobrar la cartera de sus clientes al día. No hace venta instantánea.
+- **Venta directa** (`vendedor_camion`): vende en el instante desde su **almacén móvil**, entrega comprobantes y hace cobranzas de sus ventas y cartera.
+- **Distribuidor** (`distribucion`): **solo entregas** y cobro de pedidos **al contado** al entregar (en ruta asignada). No puede crear ventas ni pedidos; sí puede verificar/reingresar devoluciones de entregas rechazadas para aumentar solo su camión.
+- **Cobranzas** (`cobranzas`): ruta de cobros de clientes con **más de 60 días de mora**; no crea ventas.
+
+La API y el menú aplican estas reglas: el distribuidor recibe 403 al intentar crear pedidos y no ve "Vender"; el preventista ve "Vender" y "Iniciar ruta", pero sus pedidos se registran como preventa.
+
 ### Ubicación real y tarjetas interactivas
 
 - Todos los mapas (pedidos, cobranzas, visitas, rutas, geocercas y cualquier módulo con coordenadas) incluyen el botón **Actualizar ubicación**. La lectura se repite hasta lograr precisión ≤ 30 m o estabilidad entre lecturas; el botón se puede pulsar las veces necesarias y siempre vuelve a leer la posición real. En la APK se usa el proveedor nativo `DadiniBridge`.
