@@ -1,8 +1,9 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { MapContainer, Marker, Polyline, Popup, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { esCoordenaValida, formatoCoords } from '../geo';
+import { Crosshair, Loader2 } from 'lucide-react';
+import { esCoordenaValida, formatoCoords, obtenerUbicacion } from '../geo';
 import CapaMapa from './CapaMapa';
 
 const COLORES = {
@@ -62,20 +63,51 @@ function AjustarVista({ puntos }) {
   return null;
 }
 
-export default function Mapa({ puntos = [], linea = false, altura = 320, centro, zoom = 13, onSelect, titulo }) {
+function CentrarEn({ punto }) {
+  const mapa = useMap();
+  useEffect(() => {
+    if (!punto || !esCoordenaValida(punto.latitud, punto.longitud)) return;
+    mapa.setView([Number(punto.latitud), Number(punto.longitud)], 17);
+    setTimeout(() => mapa.invalidateSize(), 50);
+  }, [mapa, punto]);
+  return null;
+}
+
+export default function Mapa({ puntos = [], linea = false, altura = 320, centro, zoom = 13, onSelect, titulo, onUbicacion }) {
+  const [ubicacion, setUbicacion] = useState(null);
+  const [buscando, setBuscando] = useState(false);
+  const [estado, setEstado] = useState('');
   const validos = useMemo(
     () => puntos
       .filter((p) => esCoordenaValida(p?.latitud, p?.longitud))
       .map((p) => ({ ...p, latitud: Number(p.latitud), longitud: Number(p.longitud) })),
     [puntos],
   );
-  const posicionCentro = centro && esCoordenaValida(centro.latitud, centro.longitud)
-    ? [Number(centro.latitud), Number(centro.longitud)]
-    : validos.length ? [validos[0].latitud, validos[0].longitud] : [-17.3938, -66.1571];
+  const posicionCentro = ubicacion || (centro && esCoordenaValida(centro.latitud, centro.longitud)
+    ? centro
+    : validos.length ? validos[0] : { latitud: -17.3938, longitud: -66.1571 });
+
+  const actualizarUbicacion = async () => {
+    setBuscando(true);
+    setEstado('Buscando tu ubicación real…');
+    try {
+      const punto = await obtenerUbicacion();
+      setUbicacion(punto);
+      onUbicacion?.(punto);
+      setEstado(`Ubicación actualizada · precisión ±${punto.precision || 0} m`);
+    } catch (error) {
+      setEstado(error.message);
+    } finally { setBuscando(false); }
+  };
 
   return (
     <div className="mapa-box" style={{ height: altura }}>
       {titulo && <div className="mapa-titulo">{titulo}</div>}
+      <button className="mapa-ubicacion" onClick={actualizarUbicacion} disabled={buscando} title="Obtener mi ubicación real">
+        {buscando ? <Loader2 size={14} className="spin" /> : <Crosshair size={14} />}
+        {buscando ? 'Ubicando…' : 'Actualizar ubicación'}
+      </button>
+      {estado && <div className="mapa-estado">{estado}</div>}
       {!validos.length ? (
         <div className="mapa-vacio">Sin coordenadas para mostrar en el mapa.</div>
       ) : (
@@ -84,6 +116,11 @@ export default function Mapa({ puntos = [], linea = false, altura = 320, centro,
           {linea && validos.length > 1 && (
             <Polyline positions={validos.map((p) => [p.latitud, p.longitud])} pathOptions={{ color: '#ff6500', weight: 3, dashArray: '8 8' }} />
           )}
+          {ubicacion && <Marker position={[ubicacion.latitud, ubicacion.longitud]} icon={L.divIcon({
+            className: 'map-marker-wrap',
+            html: '<span class="map-marker map-marker-yo"></span>',
+            iconSize: [18, 18], iconAnchor: [9, 9],
+          })}><Popup><strong>Tu ubicación actual</strong><br /><small>{formatoCoords(ubicacion.latitud, ubicacion.longitud)} · ±{ubicacion.precision || 0} m</small></Popup></Marker>}
           {validos.map((p, i) => (
             <Marker
               key={p.id || `${p.latitud}-${p.longitud}-${i}`}
@@ -115,6 +152,7 @@ export default function Mapa({ puntos = [], linea = false, altura = 320, centro,
             </Marker>
           ))}
           <AjustarVista puntos={validos} />
+          <CentrarEn punto={ubicacion} />
         </MapContainer>
       )}
     </div>

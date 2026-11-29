@@ -157,9 +157,9 @@ function MovilHub({ children, user, navegar, cerrarSesion, notificaciones, abrir
 
       {esInicio && !busqueda.trim() && !abrirMenu && (
         <section className="movil-resumen">
-          <div><span>Ventas del período</span><strong>Bs {Number(ventasPeriodo || 0).toFixed(2)}</strong></div>
-          <div><span>Usuarios</span><strong>{miEmpresa?.usuarios?.total ?? 0}{miEmpresa?.usuarios?.limites?.usuarios ? `/${miEmpresa.usuarios.limites.usuarios}` : ''}</strong></div>
-          <div><span>Vigencia</span><strong>{miEmpresa?.dias_restantes != null ? `${miEmpresa.dias_restantes} días` : 'Sin límite'}</strong></div>
+          <button onClick={() => navegar('/ventas')}><span>Ventas del período</span><strong>Bs {Number(ventasPeriodo || 0).toFixed(2)}</strong></button>
+          <button onClick={() => navegar('/administracion')}><span>Usuarios</span><strong>{miEmpresa?.usuarios?.total ?? 0}{miEmpresa?.usuarios?.limites?.usuarios ? `/${miEmpresa.usuarios.limites.usuarios}` : ''}</strong></button>
+          <button onClick={() => navegar('/administracion/sucursales')}><span>Vigencia</span><strong>{miEmpresa?.dias_restantes != null ? `${miEmpresa.dias_restantes} días` : 'Sin límite'}</strong></button>
         </section>
       )}
 

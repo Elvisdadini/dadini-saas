@@ -29,29 +29,59 @@ function ubicacionNativa() {
   } catch (error) { return null; }
 }
 
-export function obtenerUbicacion(opciones = {}) {
-  const nativa = ubicacionNativa();
-  if (nativa) return Promise.resolve(nativa);
+function puntoDe(posicion) {
+  return {
+    latitud: Math.round(posicion.coords.latitude * 1e6) / 1e6,
+    longitud: Math.round(posicion.coords.longitude * 1e6) / 1e6,
+    precision: Math.round(posicion.coords.accuracy || 0),
+  };
+}
+
+function leerWeb(opciones) {
   return new Promise((resolve, reject) => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      reject(new Error('Tu dispositivo no permite geolocalización. Ingresa las coordenadas manualmente.'));
+      reject(new Error('Tu dispositivo no permite geolocalización.'));
       return;
     }
     navigator.geolocation.getCurrentPosition(
-      (posicion) => resolve({
-        latitud: Math.round(posicion.coords.latitude * 1e6) / 1e6,
-        longitud: Math.round(posicion.coords.longitude * 1e6) / 1e6,
-        precision: Math.round(posicion.coords.accuracy || 0),
-      }),
-      (error) => {
-        const mensaje = error.code === 1
-          ? 'Permiso de ubicación denegado. Puedes escribir las coordenadas manualmente.'
-          : 'No se pudo obtener tu ubicación. Verifica el GPS o ingresa las coordenadas manualmente.';
-        reject(new Error(mensaje));
-      },
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 0, ...opciones },
+      (posicion) => resolve(puntoDe(posicion)),
+      (error) => reject(new Error(error.code === 1
+        ? 'Permiso de ubicación denegado. Activa el GPS y el permiso en el teléfono.'
+        : 'No se pudo obtener tu ubicación. Verifica el GPS y vuelve a intentar.')),
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0, ...opciones },
     );
   });
+}
+
+// Obtiene la posición REAL: repite la lectura hasta que la precisión es
+// aceptable o hasta que dos lecturas consecutivas dejan de variar. El botón de
+// actualización se puede volver a pulsar en cualquier momento.
+export async function obtenerUbicacionPrecisa(opciones = {}) {
+  const nativa = ubicacionNativa();
+  if (nativa) return { ...nativa, precision: nativa.precision || 0 };
+  const intentos = opciones.intentos || 4;
+  let mejor = null;
+  let ultimaLectura = null;
+  let ultimoError = null;
+  for (let i = 0; i < intentos; i += 1) {
+    try {
+      const actual = await leerWeb({ ...opciones, timeout: opciones.timeout || 10000 });
+      if (!mejor || actual.precision < mejor.precision) mejor = actual;
+      if (actual.precision <= 30) return actual;
+      if (ultimaLectura) {
+        const variacion = distanciaMetros(ultimaLectura, actual);
+        if (variacion !== null && variacion <= 15) return actual;
+      }
+      ultimaLectura = actual;
+      if (i < intentos - 1) await new Promise((res) => setTimeout(res, 450));
+    } catch (error) { ultimoError = error; }
+  }
+  if (mejor) return mejor;
+  throw ultimoError || new Error('No se pudo obtener la ubicación.');
+}
+
+export function obtenerUbicacion(opciones = {}) {
+  return obtenerUbicacionPrecisa(opciones);
 }
 
 export function puntoDentroPoligono(punto, poligono) {

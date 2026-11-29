@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, Bot, Check, Loader2, Mic, MicOff, Send, Sparkles, X } from 'lucide-react';
 import { api } from '../api';
 import { Badge, useToast } from '../ui';
@@ -12,6 +13,7 @@ const SUGERENCIAS = [
 
 export default function AsistenteIA({ pagina }) {
   const toast = useToast();
+  const navigate = useNavigate();
   const [abierto, setAbierto] = useState(false);
   const [estado, setEstado] = useState(null);
   const [alertas, setAlertas] = useState([]);
@@ -138,11 +140,13 @@ export default function AsistenteIA({ pagina }) {
             <details className="ia-alertas">
               <summary><AlertTriangle size={13} /> {alertas.length} alertas automáticas</summary>
               {alertas.map((a, i) => (
-                <div key={i} className="ia-alerta">
+                <button key={i} className="ia-alerta" title={a.etiqueta || 'Ver detalle'}
+                  onClick={() => { if (a.ruta) navigate(a.ruta); setAbierto(false); }}>
                   <Badge tone={a.severidad === 'alta' ? 'red' : 'amber'}>{a.tipo}</Badge>
                   <strong>{a.titulo}</strong>
                   <span>{a.detalle}</span>
-                </div>
+                  {a.ruta && <small className="ia-alerta-ruta">{a.etiqueta || `Ir a ${a.ruta}`}</small>}
+                </button>
               ))}
             </details>
           )}

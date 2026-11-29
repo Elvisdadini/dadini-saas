@@ -528,7 +528,10 @@ function alertas() {
     });
   }
 
-  return { alertas: resultado, generado_en: new Date().toISOString() };
+  // Cada alerta lleva un destino clickeable para web y APK.
+  const { rutaDe } = require('./notificaciones-rutas');
+  const enriquecidas = resultado.map((a) => ({ ...a, ruta: rutaDe(a), etiqueta: `Ir a ${rutaDe(a)}` }));
+  return { alertas: enriquecidas, generado_en: new Date().toISOString() };
 }
 
 // OCR de facturas de proveedores con visión del mismo modelo (sin SDK).

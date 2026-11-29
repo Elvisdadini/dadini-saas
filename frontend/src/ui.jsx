@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, Check, Info, Loader2, X } from 'lucide-react';
 
 const ToastContext = createContext(null);
@@ -183,9 +184,47 @@ export function Avatar({ name = '', size = 36, tone = 'navy' }) {
   return <span className={`avatar avatar-${tone}`} style={{ width: size, height: size, fontSize: size * 0.36 }}>{initials || 'D'}</span>;
 }
 
+// Toda tarjeta lleva al módulo de su indicador. Las páginas pueden pasar un
+// onClick propio para abrir un detalle más específico (pestaña, filtro, etc.).
+const RUTAS_POR_TARJETA = [
+  [/arqueo|facturado|impuesto|libro|contabilidad/i, '/contabilidad'],
+  [/caja/i, '/caja'],
+  [/cobranza|por cobrar|vencid|mora|saldo pendiente/i, '/cobranzas'],
+  [/pedido|venta|ticket|factura emitida/i, '/ventas'],
+  [/cliente/i, '/clientes'],
+  [/kardex|lote|vencimiento/i, '/inventario/kardex'],
+  [/visita|agenda/i, '/ventas/agenda'],
+  [/entrega|ruta|distribuci|en camino/i, '/distribucion'],
+  [/devoluci/i, '/inventario/devoluciones'],
+  [/cambio de producto/i, '/cambios'],
+  [/promoci/i, '/inventario/promociones'],
+  [/conteo/i, '/inventario/conteo'],
+  [/producto|stock|inventario|reposici/i, '/inventario'],
+  [/demanda/i, '/compras/demanda'],
+  [/gasto|combustible|material de oficina/i, '/compras/gastos'],
+  [/pago|orden de compra|compra/i, '/compras/ordenes'],
+  [/proveedor/i, '/compras/proveedores'],
+  [/sueldo|boleta|nómina|nomina/i, '/compras/nomina'],
+  [/utilidad|rentabilidad|margen/i, '/reportes/rentabilidad'],
+  [/objetivo|meta/i, '/ventas/objetivos'],
+  [/catálogo|catalogo/i, '/catalogo'],
+  [/camión|camion/i, '/mi-camion'],
+  [/reporte/i, '/reportes'],
+  [/auditor|permiso|usuario|administr/i, '/administracion'],
+  [/sucursal|empresa/i, '/administracion/sucursales'],
+  [/qr de pago/i, '/administracion/personalizacion'],
+];
+
+export function rutaDeTarjeta(label = '') {
+  const encontrado = RUTAS_POR_TARJETA.find(([expresion]) => expresion.test(String(label)));
+  return encontrado ? encontrado[1] : '/';
+}
+
 export function StatCard({ label, value, hint, icon: Icon, tone = 'orange', trend, onClick }) {
+  const navigate = useNavigate();
+  const destino = onClick || (() => navigate(rutaDeTarjeta(label)));
   return (
-    <button type="button" className={`stat-card ${onClick ? 'clickable' : ''}`} onClick={onClick}>
+    <button type="button" className="stat-card clickable" onClick={destino} title={`Ver detalle de ${label}`}>
       <div className="stat-top">
         <span className={`stat-icon stat-${tone}`}>{Icon && <Icon size={19} />}</span>
         {trend !== undefined && (

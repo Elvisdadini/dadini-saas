@@ -89,10 +89,10 @@ export default function Contabilidad() {
       </div>
 
       <div className="stat-grid mb-16" style={{ gridTemplateColumns: 'repeat(4, minmax(0,1fr))' }}>
-        <StatCard label="Arqueos por validar" value={<Num value={r.cajas_sin_validar} />} icon={ClipboardCheck} tone="amber" hint={`${r.cajas_cerradas || 0} cajas cerradas`} />
-        <StatCard label="Pagos por validar" value={<Num value={r.pagos_sin_validar} />} icon={Receipt} tone="blue" hint={<Money value={r.monto_sin_validar} />} />
-        <StatCard label="Gastos por validar" value={<Num value={r.gastos_sin_validar} />} icon={Wallet} tone="orange" hint={<Money value={r.monto_gastos_sin_validar} />} />
-        <StatCard label="Facturado en el mes" value={<Money value={impuestos?.totales?.facturado} />} icon={Landmark} tone="green" hint={`IVA Bs ${Number(impuestos?.totales?.iva || 0).toFixed(2)} · IT Bs ${Number(impuestos?.totales?.it || 0).toFixed(2)}`} />
+        <StatCard label="Arqueos por validar" value={<Num value={r.cajas_sin_validar} />} icon={ClipboardCheck} tone="amber" hint={`${r.cajas_cerradas || 0} cajas cerradas`} onClick={() => setTab('cajas')} />
+        <StatCard label="Pagos por validar" value={<Num value={r.pagos_sin_validar} />} icon={Receipt} tone="blue" hint={<Money value={r.monto_sin_validar} />} onClick={() => setTab('pagos')} />
+        <StatCard label="Gastos por validar" value={<Num value={r.gastos_sin_validar} />} icon={Wallet} tone="orange" hint={<Money value={r.monto_gastos_sin_validar} />} onClick={() => setTab('gastos')} />
+        <StatCard label="Facturado en el mes" value={<Money value={impuestos?.totales?.facturado} />} icon={Landmark} tone="green" hint={`IVA Bs ${Number(impuestos?.totales?.iva || 0).toFixed(2)} · IT Bs ${Number(impuestos?.totales?.it || 0).toFixed(2)}`} onClick={() => setTab('impuestos')} />
       </div>
 
       <div className="panel">

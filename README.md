@@ -426,6 +426,12 @@ Página **Ventas → Mapa de zonas**: se elige una zona y se pulsa **Dibujar cua
 - Endpoints: `GET/POST /api/cambios`, `GET /:id`, `POST /:id/confirmar`, `POST /:id/rechazar`, `DELETE /:id`, `GET /cambios/catalogo`. El acceso también está en el encabezado de **Ventas** y en el menú principal.
 - **APK 21.0.6** (`versionCode 7`): compilada con keystore nuevo y publicada en `/uploads/apk/DADINI-SaaS-21.0.6.apk` (archivo versionado en el repo, sobrevive a reinicios). Al cambiar la firma, quienes tenían la versión anterior deben desinstalar antes de instalar. La contraseña del keystore no se versiona: guárdala fuera del repo.
 
+### Ubicación real y tarjetas interactivas
+
+- Todos los mapas (pedidos, cobranzas, visitas, rutas, geocercas y cualquier módulo con coordenadas) incluyen el botón **Actualizar ubicación**. La lectura se repite hasta lograr precisión ≤ 30 m o estabilidad entre lecturas; el botón se puede pulsar las veces necesarias y siempre vuelve a leer la posición real. En la APK se usa el proveedor nativo `DadiniBridge`.
+- Las alertas del **Asistente DADINI** son clickeables y abren el módulo indicado (cobranzas, inventario, agenda de visitas o ventas).
+- **Todas las StatCard** de la web y la app son botones: al pulsarlas abren el detalle de su indicador. En Contabilidad, las cuatro tarjetas del resumen abren directamente la pestaña de arqueos, pagos, gastos o impuestos.
+
 ### Dueño del sistema invisible e intransferible
 
 - El rol **Dueño del sistema** y el usuario **Elvis01** solo existen para la sesión del dueño. `/api/usuarios` oculta ese usuario y ese rol a administradores y demás roles; los formularios de Administración y Permisos tampoco lo listan ni lo ofrecen como opción.
