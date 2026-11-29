@@ -86,7 +86,7 @@ export function puede(user, modulo) {
     // Alias del POS: quien tiene "ventas.crear" (permiso detallado otorgado por
     // el administrador) puede abrir Nueva venta, aunque no tenga el código
     // legacy "venta_nueva" guardado. Sin esto el Guard devolvía al inicio.
-    if (modulo === 'venta_nueva' && ['ventas', 'preventista', 'vendedor_camion'].includes(user.rol)
+    if (modulo === 'venta_nueva' && ['ventas', 'preventista', 'vendedor_camion', 'distribucion'].includes(user.rol)
       && user.permisos.some((p) => p === 'ventas.crear' || p === 'ventas')) return true;
     if (user.permisos.includes(modulo)) return true;
     // Misma compatibilidad que el backend: el permiso de módulo otorga sus

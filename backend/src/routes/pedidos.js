@@ -95,7 +95,7 @@ router.get('/:id', (req, res) => {
   return res.json({ pedido: pedidoResumen(db, pedido, true), configuracion: db.configuracion.empresa });
 });
 
-router.post('/', requireActividad('vender'), requireHorarioVentas, requirePermiso('ventas.crear'), allow('ventas', 'preventista', 'vendedor_camion'), (req, res) => {
+router.post('/', requireActividad('vender'), requireHorarioVentas, requirePermiso('ventas.crear'), allow('ventas', 'preventista', 'vendedor_camion', 'distribucion'), (req, res) => {
   const db = load();
   kardex.sincronizar(db);
   const indices = buildIndices(db);
@@ -204,8 +204,12 @@ router.post('/', requireActividad('vender'), requireHorarioVentas, requirePermis
   // Un vendedor común no puede imputar la venta a otro usuario: solo roles
   // directivos pueden elegir vendedor explícitamente.
   const puedeAsignarVendedor = ['admin', 'dueno'].includes(req.user.rol);
-  let vendedorAsignado = req.user.id;
-  if (vendedor_id && Number(vendedor_id) !== req.user.id) {
+  // El distribuidor no es vendedor: el pedido se atribuye al vendedor del
+  // cliente y él queda como repartidor asignado.
+  let vendedorAsignado = req.user.rol === 'distribucion'
+    ? (Number(cliente.vendedor_id) || null)
+    : req.user.id;
+  if (vendedor_id && Number(vendedor_id) !== vendedorAsignado) {
     if (!puedeAsignarVendedor) return res.status(403).json({ error: 'No tienes permiso para asignar la venta a otro vendedor.' });
     const destino = indices.usuarios.get(Number(vendedor_id));
     if (!destino || !destino.activo) return res.status(400).json({ error: 'El vendedor seleccionado no es válido.' });
@@ -245,6 +249,8 @@ router.post('/', requireActividad('vender'), requireHorarioVentas, requirePermis
     created_at: ahora,
     updated_at: ahora,
     ruta_id: null,
+    repartidor_asignado_id: req.user.rol === 'distribucion'
+      ? (req.user.repartidor_id || req.user.distribuidor_id || null) : null,
   };
   if (diasCreditoVenta) pedido.fecha_vencimiento = vencimientoDe(db, pedido);
   const vendedor = indices.usuarios.get(Number(pedido.vendedor_id));
@@ -252,7 +258,9 @@ router.post('/', requireActividad('vender'), requireHorarioVentas, requirePermis
   if (esPreventa) {
     pedido.es_preventa = true;
     pedido.ruta_venta = vendedor?.ruta_venta || null;
-    pedido.repartidor_asignado_id = vendedor?.repartidor_id || cliente?.distribuidor_id || null;
+    pedido.repartidor_asignado_id = req.user.rol === 'distribucion'
+      ? (req.user.repartidor_id || req.user.distribuidor_id || null)
+      : (vendedor?.repartidor_id || cliente?.distribuidor_id || null);
     pedido.fecha_entrega_programada = addDaysISO(new Date(), 1);
     pedido.estado = 'preparando';
     if (pedido.repartidor_asignado_id) {

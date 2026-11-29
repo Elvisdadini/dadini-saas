@@ -73,7 +73,7 @@ const PLANTILLAS = [
     descripcion: 'Recibe rutas y gestiona entregas. No puede borrar pedidos ni cobranzas.',
     permisos: [
       'dashboard',
-      ...expandir('ventas', ['ver']),
+      ...expandir('ventas', ['ver', 'crear']),
       ...expandir('clientes', ['ver']),
       ...expandir('rutas_venta', ['ver']),
       ...expandir('distribucion', ['ver', 'crear', 'editar'], ['distribucion.registrar_entregas']),
@@ -197,7 +197,7 @@ const TECHO_POR_ROL = {
     'rutas_venta', 'objetivos', 'bi', 'visitas', 'whatsapp', 'notificaciones', 'reportes', 'geocerca', 'mi_reporte'],
   vendedor_camion: ['dashboard', 'ventas', 'venta_nueva', 'clientes', 'mi_camion', 'cambios', 'catalogo.ver', 'catalogo.compartir_whatsapp',
     'objetivos', 'bi', 'visitas', 'whatsapp', 'notificaciones', 'geocerca', 'mi_reporte'],
-  distribucion: ['dashboard', 'ventas', 'clientes', 'distribucion', 'cambios', 'catalogo.ver', 'catalogo.compartir_whatsapp', 'visitas',
+  distribucion: ['dashboard', 'ventas', 'venta_nueva', 'ventas.crear', 'clientes', 'distribucion', 'cambios', 'catalogo.ver', 'catalogo.compartir_whatsapp', 'visitas',
     'whatsapp', 'notificaciones', 'objetivos', 'bi', 'logistica', 'geocerca', 'mi_reporte'],
   almacen: ['dashboard', 'inventario', 'kardex', 'compras', 'cambios', 'distribucion', 'catalogo',
     'notificaciones', 'bi', 'reportes', 'logistica', 'inventario.ver_costos'],
@@ -296,6 +296,9 @@ function asegurarEstructura(db) {
     const nuevos = permisosPorRol(u.rol).filter((c) => c === 'cambios' || c.startsWith('cambios.'));
     if (['ventas', 'preventista', 'vendedor_camion', 'distribucion', 'cobranzas'].includes(u.rol)) {
       nuevos.push(...PERMISOS_MI_REPORTE);
+      // El distribuidor puede registrar el pedido que surge al visitar una
+      // parada de su ruta; se le asigna el vendedor del cliente.
+      if (u.rol === 'distribucion') nuevos.push('ventas.crear', 'venta_nueva');
       // Catálogo: pueden ver, compartir y descargar, pero NO generar PDF.
       const prohibidos = new Set(['catalogo', 'catalogo.generar_pdf', 'catalogo.crear', 'catalogo.editar', 'catalogo.eliminar']);
       u.permisos = u.permisos.filter((c) => !prohibidos.has(c));
