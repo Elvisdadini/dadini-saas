@@ -200,7 +200,7 @@ const TECHO_POR_ROL = {
     'rutas_venta', 'distribucion', 'objetivos', 'bi', 'visitas', 'whatsapp', 'notificaciones', 'reportes', 'geocerca', 'mi_reporte'],
   vendedor_camion: ['dashboard', 'ventas', 'venta_nueva', 'clientes', 'mi_camion', 'cambios', 'catalogo.ver', 'catalogo.compartir_whatsapp',
     'objetivos', 'bi', 'visitas', 'whatsapp', 'notificaciones', 'geocerca', 'mi_reporte'],
-  distribucion: ['dashboard', 'ventas', 'clientes', 'cobranzas', 'cobranzas.registrar', 'distribucion', 'devoluciones', 'cambios', 'catalogo.ver', 'catalogo.compartir_whatsapp', 'visitas',
+  distribucion: ['dashboard', 'ventas.ver', 'clientes', 'cobranzas', 'cobranzas.registrar', 'distribucion', 'devoluciones', 'cambios', 'catalogo.ver', 'catalogo.compartir_whatsapp', 'visitas',
     'whatsapp', 'notificaciones', 'objetivos', 'bi', 'logistica', 'geocerca', 'mi_reporte'],
   almacen: ['dashboard', 'inventario', 'kardex', 'compras', 'cambios', 'distribucion', 'catalogo',
     'notificaciones', 'bi', 'reportes', 'logistica', 'inventario.ver_costos'],
