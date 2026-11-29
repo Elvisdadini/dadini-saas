@@ -7,7 +7,7 @@ const REGLAS = [
   { cuando: (n) => /qr|pago qr/i.test(`${n.tipo || ''} ${n.titulo || ''}`), ruta: () => '/ventas/nueva' },
   { cuando: (n) => /carga|entrega|ruta|distribuc/i.test(`${n.tipo || ''} ${n.titulo || ''}`), ruta: () => '/distribucion' },
   { cuando: (n) => /cobranza|cobro|mora|vencid/i.test(`${n.tipo || ''} ${n.titulo || ''}`), ruta: () => '/cobranzas' },
-  { cuando: (n) => /visita/i.test(`${n.tipo || ''} ${n.titulo || ''}`), ruta: () => '/ventas/agenda' },
+  { cuando: (n) => /visita|preventa/i.test(`${n.tipo || ''} ${n.titulo || ''}`), ruta: () => '/ventas/agenda' },
   { cuando: (n) => /stock|inventario|producto/i.test(`${n.tipo || ''} ${n.titulo || ''}`), ruta: () => '/inventario' },
   { cuando: (n) => /pedido|venta|factura/i.test(`${n.tipo || ''} ${n.titulo || ''}`), ruta: () => '/ventas' },
   { cuando: (n) => /objetivo|reporte/i.test(`${n.tipo || ''} ${n.titulo || ''}`), ruta: () => '/mi-reporte' },
