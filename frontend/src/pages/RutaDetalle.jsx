@@ -39,7 +39,8 @@ export default function RutaDetalle() {
   const [devueltos, setDevueltos] = useState([]);
   const [firma, setFirma] = useState(null);
 
-  const puedeEditar = ['admin', 'distribucion'].includes(user?.rol);
+  const puedeEditar = ['admin', 'dueno', 'supervisor', 'distribucion', 'preventista'].includes(user?.rol);
+  const puedeRegistrarPedido = ['admin', 'dueno', 'supervisor', 'preventista'].includes(user?.rol);
 
   const cargar = useCallback(async () => {
     try {
@@ -336,7 +337,10 @@ export default function RutaDetalle() {
                 nombre: punto.cliente_nombre,
                 descripcion: `${punto.pedido_codigo} · ${punto.direccion}`,
                 tipo: 'cliente',
-                acciones: [{ label: 'Realizar entrega', tone: 'green', onClick: (p) => abrirEntregaDetallada(p.pedido_id) }],
+                acciones: [
+                  ...(puedeRegistrarPedido ? [{ label: 'Registrar pedido', tone: 'blue', onClick: (p) => navigate(`/ventas/nueva?cliente=${p.cliente_id || ''}&from=mapa`) }] : []),
+                  { label: 'Realizar entrega', tone: 'green', onClick: (p) => abrirEntregaDetallada(p.pedido_id) },
+                ],
               })),
               ...visitas.map((v) => ({
                 id: `visita-${v.id}`,

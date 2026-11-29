@@ -24,7 +24,7 @@ router.get('/', (req, res) => {
     .map((p) => pedidoResumen(db, p));
 
   if (rol === 'cobranzas') {
-    pedidos = pedidos.filter((p) => p.en_mora);
+    pedidos = pedidos.filter((p) => Number(p.dias_vencido || 0) >= 60);
   } else if (rol === 'ventas' || rol === 'preventista') {
     pedidos = pedidos.filter((p) => p.responsable_cobro_id === req.user.id && !p.en_mora);
   }

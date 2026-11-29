@@ -61,7 +61,7 @@ export default function VentaNueva() {
   const [clienteModal, setClienteModal] = useState(false);
   const [clienteForm, setClienteForm] = useState({ nombre: '', razon_social: '', nit: '', ci: '', telefono: '', whatsapp: '', direccion: '', tipo: 'minorista' });
   const [facturaForm, setFacturaForm] = useState({ razon_social: '', nit: '' });
-  const [autoWhatsapp, setAutoWhatsapp] = useState(!esApk());
+  const [autoWhatsapp, setAutoWhatsapp] = useState(!esApk() && user?.rol !== 'preventista');
   const [ultimaVenta, setUltimaVenta] = useState(null);
   const leerRef = useRef(null);
   const [form, setForm] = useState({
@@ -412,6 +412,7 @@ export default function VentaNueva() {
         notas: form.notas,
         entrega_direccion: form.entrega_direccion || cliente?.direccion,
         documento_entrega: form.documento_entrega,
+        prevenir: user?.rol === 'preventista',
         items: lineas.map((l) => ({ producto_id: l.producto.id, cantidad: l.cantidad })),
       });
       toast(`Venta ${data.pedido.codigo} registrada · lista para otra venta`);

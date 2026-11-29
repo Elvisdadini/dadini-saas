@@ -60,6 +60,7 @@ const PLANTILLAS = [
       ...expandir('ventas', ['ver', 'crear'], ['ventas.registrar_pedidos', 'ventas.registrar_cobranza']),
       ...expandir('clientes', ['ver', 'crear', 'editar']),
       ...expandir('rutas_venta', ['ver']),
+      ...expandir('distribucion', ['ver', 'crear', 'editar'], ['distribucion.registrar_entregas']),
       ...expandir('objetivos', ['ver'], ['objetivos.ver_mios']),
       ...expandir('cobranzas', ['ver', 'crear'], ['cobranzas.registrar', 'cobranzas.mis_comprobantes']),
       'catalogo.ver', 'catalogo.compartir_whatsapp',
@@ -73,10 +74,12 @@ const PLANTILLAS = [
     descripcion: 'Recibe rutas y gestiona entregas. No puede borrar pedidos ni cobranzas.',
     permisos: [
       'dashboard',
-      ...expandir('ventas', ['ver', 'crear']),
+      'ventas.ver',
       ...expandir('clientes', ['ver']),
       ...expandir('rutas_venta', ['ver']),
       ...expandir('distribucion', ['ver', 'crear', 'editar'], ['distribucion.registrar_entregas']),
+      ...expandir('devoluciones', ['ver', 'crear'], ['devoluciones.reportes_mios']),
+      'cobranzas.registrar',
       ...expandir('cambios', ['ver', 'editar'], ['cambios.confirmar']),
       'catalogo.ver', 'catalogo.compartir_whatsapp',
       ...expandir('reportes', ['ver'], ['reportes.ver_diarios_entregas']),
@@ -194,10 +197,10 @@ const TECHO_POR_ROL = {
   ventas: ['dashboard', 'ventas', 'venta_nueva', 'clientes', 'cobranzas', 'catalogo.ver', 'catalogo.compartir_whatsapp', 'cambios',
     'rutas_venta', 'objetivos', 'bi', 'visitas', 'whatsapp', 'notificaciones', 'reportes', 'geocerca', 'mi_reporte'],
   preventista: ['dashboard', 'ventas', 'venta_nueva', 'clientes', 'cobranzas', 'catalogo.ver', 'catalogo.compartir_whatsapp', 'cambios',
-    'rutas_venta', 'objetivos', 'bi', 'visitas', 'whatsapp', 'notificaciones', 'reportes', 'geocerca', 'mi_reporte'],
+    'rutas_venta', 'distribucion', 'objetivos', 'bi', 'visitas', 'whatsapp', 'notificaciones', 'reportes', 'geocerca', 'mi_reporte'],
   vendedor_camion: ['dashboard', 'ventas', 'venta_nueva', 'clientes', 'mi_camion', 'cambios', 'catalogo.ver', 'catalogo.compartir_whatsapp',
     'objetivos', 'bi', 'visitas', 'whatsapp', 'notificaciones', 'geocerca', 'mi_reporte'],
-  distribucion: ['dashboard', 'ventas', 'venta_nueva', 'ventas.crear', 'clientes', 'distribucion', 'cambios', 'catalogo.ver', 'catalogo.compartir_whatsapp', 'visitas',
+  distribucion: ['dashboard', 'ventas', 'clientes', 'cobranzas', 'cobranzas.registrar', 'distribucion', 'devoluciones', 'cambios', 'catalogo.ver', 'catalogo.compartir_whatsapp', 'visitas',
     'whatsapp', 'notificaciones', 'objetivos', 'bi', 'logistica', 'geocerca', 'mi_reporte'],
   almacen: ['dashboard', 'inventario', 'kardex', 'compras', 'cambios', 'distribucion', 'catalogo',
     'notificaciones', 'bi', 'reportes', 'logistica', 'inventario.ver_costos'],
@@ -296,9 +299,15 @@ function asegurarEstructura(db) {
     const nuevos = permisosPorRol(u.rol).filter((c) => c === 'cambios' || c.startsWith('cambios.'));
     if (['ventas', 'preventista', 'vendedor_camion', 'distribucion', 'cobranzas'].includes(u.rol)) {
       nuevos.push(...PERMISOS_MI_REPORTE);
-      // El distribuidor puede registrar el pedido que surge al visitar una
-      // parada de su ruta; se le asigna el vendedor del cliente.
-      if (u.rol === 'distribucion') nuevos.push('ventas.crear', 'venta_nueva');
+      // El preventista inicia su ruta para tomar pedidos; el distribuidor
+      // SOLO entrega, por eso no conserva permisos de creación de ventas.
+      if (u.rol === 'preventista') nuevos.push('distribucion', 'distribucion.crear', 'distribucion.editar');
+      if (u.rol === 'distribucion') {
+        u.permisos = u.permisos.filter((c) => !['ventas.crear', 'venta_nueva'].includes(c));
+        if (!u.permisos.includes('devoluciones.ver')) u.permisos.push('devoluciones.ver', 'devoluciones.crear');
+        if (!u.permisos.includes('cobranzas.registrar')) u.permisos.push('cobranzas.registrar');
+        cambio = true;
+      }
       // Catálogo: pueden ver, compartir y descargar, pero NO generar PDF.
       const prohibidos = new Set(['catalogo', 'catalogo.generar_pdf', 'catalogo.crear', 'catalogo.editar', 'catalogo.eliminar']);
       u.permisos = u.permisos.filter((c) => !prohibidos.has(c));

@@ -95,7 +95,7 @@ router.get('/:id', (req, res) => {
   return res.json({ pedido: pedidoResumen(db, pedido, true), configuracion: db.configuracion.empresa });
 });
 
-router.post('/', requireActividad('vender'), requireHorarioVentas, requirePermiso('ventas.crear'), allow('ventas', 'preventista', 'vendedor_camion', 'distribucion'), (req, res) => {
+router.post('/', requireActividad('vender'), requireHorarioVentas, requirePermiso('ventas.crear'), allow('ventas', 'preventista', 'vendedor_camion'), (req, res) => {
   const db = load();
   kardex.sincronizar(db);
   const indices = buildIndices(db);
@@ -204,11 +204,7 @@ router.post('/', requireActividad('vender'), requireHorarioVentas, requirePermis
   // Un vendedor común no puede imputar la venta a otro usuario: solo roles
   // directivos pueden elegir vendedor explícitamente.
   const puedeAsignarVendedor = ['admin', 'dueno'].includes(req.user.rol);
-  // El distribuidor no es vendedor: el pedido se atribuye al vendedor del
-  // cliente y él queda como repartidor asignado.
-  let vendedorAsignado = req.user.rol === 'distribucion'
-    ? (Number(cliente.vendedor_id) || null)
-    : req.user.id;
+  let vendedorAsignado = req.user.id;
   if (vendedor_id && Number(vendedor_id) !== vendedorAsignado) {
     if (!puedeAsignarVendedor) return res.status(403).json({ error: 'No tienes permiso para asignar la venta a otro vendedor.' });
     const destino = indices.usuarios.get(Number(vendedor_id));
@@ -216,6 +212,9 @@ router.post('/', requireActividad('vender'), requireHorarioVentas, requirePermis
     vendedorAsignado = destino.id;
   }
 
+  const vendedor = indices.usuarios.get(Number(vendedorAsignado));
+  // Preventa = toma de pedido en ruta: no descuenta stock ni cobra al momento.
+  const esPreventa = vendedor?.rol === 'preventista' || req.body?.prevenir === true;
   const pedido = {
     id: nextId(db.pedidos),
     codigo: nextCode(db.pedidos, 'codigo', 'VTA', 1001),
@@ -224,7 +223,7 @@ router.post('/', requireActividad('vender'), requireHorarioVentas, requirePermis
     vendedor_id: vendedorAsignado,
     canal,
     estado: 'pendiente',
-    estado_pago: forma_pago === 'credito' ? 'pendiente' : 'pagado',
+    estado_pago: (forma_pago === 'credito' || esPreventa) ? 'pendiente' : 'pagado',
     forma_pago,
     dias_credito: diasCreditoVenta,
     interes_pagado: 0,
@@ -241,26 +240,20 @@ router.post('/', requireActividad('vender'), requireHorarioVentas, requirePermis
     envio: costoEnvio,
     total,
     documento_entrega: tipoDocumento,
-    pagado: forma_pago === 'credito' ? 0 : total,
-    saldo: forma_pago === 'credito' ? total : 0,
+    pagado: (forma_pago === 'credito' || esPreventa) ? 0 : total,
+    saldo: (forma_pago === 'credito' || esPreventa) ? total : 0,
     items: lineas,
     notas: notas || '',
     entrega_direccion: entrega_direccion || cliente.direccion,
     created_at: ahora,
     updated_at: ahora,
     ruta_id: null,
-    repartidor_asignado_id: req.user.rol === 'distribucion'
-      ? (req.user.repartidor_id || req.user.distribuidor_id || null) : null,
   };
   if (diasCreditoVenta) pedido.fecha_vencimiento = vencimientoDe(db, pedido);
-  const vendedor = indices.usuarios.get(Number(pedido.vendedor_id));
-  const esPreventa = vendedor?.rol === 'preventista' || req.body?.prevenir === true;
   if (esPreventa) {
     pedido.es_preventa = true;
     pedido.ruta_venta = vendedor?.ruta_venta || null;
-    pedido.repartidor_asignado_id = req.user.rol === 'distribucion'
-      ? (req.user.repartidor_id || req.user.distribuidor_id || null)
-      : (vendedor?.repartidor_id || cliente?.distribuidor_id || null);
+    pedido.repartidor_asignado_id = vendedor?.repartidor_id || cliente?.distribuidor_id || null;
     pedido.fecha_entrega_programada = addDaysISO(new Date(), 1);
     pedido.estado = 'preparando';
     if (pedido.repartidor_asignado_id) {
@@ -289,7 +282,7 @@ router.post('/', requireActividad('vender'), requireHorarioVentas, requirePermis
   }
   // Factura conforme al régimen fiscal vigente a la fecha de la venta.
   const fiscal = db.configuracion.fiscal || {};
-  if (fiscal.facturacion_activa !== false) {
+  if (fiscal.facturacion_activa !== false && !esPreventa) {
     const reglas = fiscal.normativa?.reglas || [];
     const hoyFactura = ahora.slice(0, 10);
     const vigentes = normativaVigente(reglas, hoyFactura);
@@ -335,7 +328,7 @@ router.post('/', requireActividad('vender'), requireHorarioVentas, requirePermis
   db.pedidos.push(pedido);
 
   let errorStock = null;
-  lineas.forEach((l) => {
+  (esPreventa ? [] : lineas).forEach((l) => {
     if (errorStock) return;
     try {
       const consumo = kardex.consumir(db, {
@@ -370,7 +363,7 @@ router.post('/', requireActividad('vender'), requireHorarioVentas, requirePermis
     return res.status(400).json({ error: errorStock });
   }
 
-  if (forma_pago !== 'credito') {
+  if (forma_pago !== 'credito' && !esPreventa) {
     db.pagos.unshift({
       id: nextId(db.pagos),
       codigo: nextCode(db.pagos, 'codigo', 'REC', 5001),
@@ -509,14 +502,22 @@ router.patch('/:id/estado', allow('ventas', 'preventista', 'distribucion'), asyn
   return res.json({ pedido: pedidoResumen(db, pedido, true) });
 });
 
-router.post('/:id/pagos', requireActividad('cobrar'), requirePermiso('cobranzas.registrar', 'ventas.registrar_cobranza'), allow('ventas', 'preventista', 'cobranzas'), (req, res) => {
+router.post('/:id/pagos', requireActividad('cobrar'), requirePermiso('cobranzas.registrar', 'ventas.registrar_cobranza'), allow('ventas', 'preventista', 'cobranzas', 'distribucion'), (req, res) => {
   const db = load();
   const pedido = db.pedidos.find((p) => p.id === Number(req.params.id));
   if (!pedido) return res.status(404).json({ error: 'Pedido no encontrado.' });
   if (pedido.estado === 'cancelado') return res.status(400).json({ error: 'No se puede cobrar un pedido anulado.' });
   const cobroInfo = pedidoResumen(db, pedido);
-  if (req.user.rol === 'cobranzas' && !cobroInfo.en_mora) {
-    return res.status(403).json({ error: 'Esta cuenta aún no está en mora. El vendedor correspondiente es responsable del cobro.' });
+  if (req.user.rol === 'cobranzas' && Number(cobroInfo.dias_vencido || 0) < 60) {
+    return res.status(403).json({ error: 'Cobranzas solo gestiona cuentas con más de 60 días de mora.' });
+  }
+  if (req.user.rol === 'distribucion') {
+    if (pedido.forma_pago === 'credito') return res.status(403).json({ error: 'El distribuidor solo cobra pedidos al contado al momento de entregar.' });
+    if (pedido.estado !== 'entregado') return res.status(403).json({ error: 'Solo puedes cobrar pedidos ya entregados.' });
+    const miRepartidor = Number(req.user.repartidor_id || req.user.distribuidor_id);
+    if (Number(pedido.repartidor_asignado_id) !== miRepartidor) {
+      return res.status(403).json({ error: 'Este pedido no fue asignado a tu ruta.' });
+    }
   }
   if (['ventas', 'preventista'].includes(req.user.rol) && (pedido.vendedor_id !== req.user.id || cobroInfo.en_mora)) {
     return res.status(403).json({ error: 'Esta cuenta ya pasó a Cobranzas o no te corresponde. Solo cobras tus créditos al día.' });

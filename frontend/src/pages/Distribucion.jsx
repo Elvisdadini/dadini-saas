@@ -38,7 +38,7 @@ export default function Distribucion() {
   const [busy, setBusy] = useState(false);
   const [clientesGeo, setClientesGeo] = useState([]);
 
-  const puedeEditar = ['admin', 'distribucion'].includes(user?.rol);
+  const puedeEditar = ['admin', 'dueno', 'supervisor', 'distribucion', 'preventista'].includes(user?.rol);
 
   const cargar = async () => {
     setLoading(true);

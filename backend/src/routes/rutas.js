@@ -239,7 +239,7 @@ router.get('/:id', (req, res) => {
   return res.json({ ruta: { ...rutaResumen(db, ruta), paradas } });
 });
 
-router.post('/', allow('distribucion', 'ventas'), (req, res) => {
+router.post('/', allow('distribucion', 'ventas', 'preventista'), (req, res) => {
   const db = load();
   const { fecha, repartidor_id, vehiculo_id, pedidos_ids, notas } = req.body || {};
   if (!fecha) return res.status(400).json({ error: 'La fecha de la ruta es obligatoria.' });
@@ -273,7 +273,7 @@ router.post('/', allow('distribucion', 'ventas'), (req, res) => {
   return res.status(201).json({ ruta: rutaResumen(db, ruta) });
 });
 
-router.patch('/:id/estado', requireActividad('supervisar'), allow('distribucion'), (req, res) => {
+router.patch('/:id/estado', requireActividad('supervisar'), allow('distribucion', 'preventista', 'admin', 'dueno', 'supervisor'), (req, res) => {
   const db = load();
   const ruta = db.rutas.find((r) => r.id === Number(req.params.id));
   if (!ruta) return res.status(404).json({ error: 'Ruta no encontrada.' });

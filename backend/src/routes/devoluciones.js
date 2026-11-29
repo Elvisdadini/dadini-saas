@@ -116,7 +116,7 @@ router.post('/', requirePermiso('devoluciones.crear'), allow('distribucion', 've
   return res.status(201).json({ devolucion: resumen(db, dev) });
 });
 
-router.patch('/:id/verificar', requirePermiso('devoluciones.editar'), allow('almacen', 'admin', 'dueno'), (req, res) => {
+router.patch('/:id/verificar', requirePermiso('devoluciones.editar'), allow('almacen', 'admin', 'dueno', 'distribucion'), (req, res) => {
   const db = load();
   const dev = db.devoluciones_movil.find((d) => d.id === Number(req.params.id));
   if (!dev) return res.status(404).json({ error: 'Devolución no encontrada.' });
@@ -133,7 +133,7 @@ router.patch('/:id/verificar', requirePermiso('devoluciones.editar'), allow('alm
   return res.json({ devolucion: resumen(db, dev) });
 });
 
-router.post('/:id/reingresar', requirePermiso('devoluciones.editar'), allow('almacen', 'admin', 'dueno'), (req, res) => {
+router.post('/:id/reingresar', requirePermiso('devoluciones.editar'), allow('almacen', 'admin', 'dueno', 'distribucion'), (req, res) => {
   const db = load();
   const dev = db.devoluciones_movil.find((d) => d.id === Number(req.params.id));
   if (!dev) return res.status(404).json({ error: 'Devolución no encontrada.' });

@@ -7,12 +7,12 @@ export const ROL_LABEL = {
   admin: 'Administrador',
   dueno: 'Dueño del sistema',
   supervisor: 'Supervisor',
-  ventas: 'Ventas',
-  preventista: 'Preventista',
-  vendedor_camion: 'Venta directa (camión)',
+  ventas: 'Vendedor · Post-venta (mostrador)',
+  preventista: 'Vendedor · Preventista (ruta y pedidos)',
+  vendedor_camion: 'Vendedor · Venta directa (camión)',
   almacen: 'Almacén',
-  distribucion: 'Distribución',
-  cobranzas: 'Cobranzas',
+  distribucion: 'Distribución · Solo entregas',
+  cobranzas: 'Cobranzas · Mora +60 días',
   contador: 'Contador / Contabilidad',
 };
 
