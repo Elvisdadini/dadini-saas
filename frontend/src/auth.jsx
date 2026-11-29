@@ -83,6 +83,11 @@ export function puede(user, modulo) {
   // Los permisos guardados en el usuario son la fuente de verdad; el mapa por
   // rol se conserva solo para cuentas creadas antes de esta versión.
   if (Array.isArray(user.permisos)) {
+    // Alias del POS: quien tiene "ventas.crear" (permiso detallado otorgado por
+    // el administrador) puede abrir Nueva venta, aunque no tenga el código
+    // legacy "venta_nueva" guardado. Sin esto el Guard devolvía al inicio.
+    if (modulo === 'venta_nueva' && ['ventas', 'preventista', 'vendedor_camion'].includes(user.rol)
+      && user.permisos.some((p) => p === 'ventas.crear' || p === 'ventas')) return true;
     if (user.permisos.includes(modulo)) return true;
     // Misma compatibilidad que el backend: el permiso de módulo otorga sus
     // sub-funciones (ej. "inventario" habilita "inventario.ver") y cualquier
