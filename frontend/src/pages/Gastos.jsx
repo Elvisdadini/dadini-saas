@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Plus, Receipt, RefreshCcw, Settings2 } from 'lucide-react';
 import { api } from '../api';
+import { hoyLocal } from '../fechas';
 import { Badge, EmptyState, Modal, PageHeader, SkeletonRows, StatCard, useToast } from '../ui';
 
-const GAS_VACIO = { tipo_gasto_id: '', proveedor_id: '', monto: '', fecha: new Date().toISOString().slice(0, 10), metodo: 'efectivo', comprobante: '', notas: '' };
+const GAS_VACIO = { tipo_gasto_id: '', proveedor_id: '', monto: '', fecha: hoyLocal(), metodo: 'efectivo', comprobante: '', notas: '' };
 const TIPO_VACIO = { nombre: '', categoria: 'Operación', descripcion: '', requiere_comprobante: true, activo: true };
 const CATEGORIAS = ['Operación', 'Distribución', 'Personal', 'Marketing', 'Otros'];
 

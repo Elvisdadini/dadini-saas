@@ -6,9 +6,10 @@ import {
 } from 'lucide-react';
 import { api, qs } from '../api';
 import { useAuth } from '../auth';
+import { hoyLocal } from '../fechas';
 import { Badge, EmptyState, Fecha, Modal, Money, PageHeader, SkeletonRows, StatCard, Tabs, useToast } from '../ui';
 
-const hoy = () => new Date().toISOString().slice(0, 10);
+const hoy = hoyLocal;
 
 const ESTADO_TONE = { preparando: 'amber', preparada: 'blue', en_ruta: 'purple', descargada: 'green', cancelada: 'red' };
 

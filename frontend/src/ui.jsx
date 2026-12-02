@@ -1,6 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
+import { puede, useAuth } from './auth';
 import { AlertTriangle, Check, Info, Loader2, X } from 'lucide-react';
 
 const ToastContext = createContext(null);
@@ -19,7 +20,7 @@ export function ToastProvider({ children }) {
   return (
     <ToastContext.Provider value={toast}>
       {children}
-      <div className="toast-stack">
+      <div className="toast-stack" aria-live="polite" aria-atomic="false">
         {items.map((item) => (
           <div key={item.id} className={`toast toast-${item.tone}`}>
             <span className="toast-icon">
@@ -39,24 +40,42 @@ export function useToast() {
 }
 
 export function Modal({ open, onClose, title, subtitle, children, footer, size = 'md' }) {
+  const dialogo = useRef(null);
+  const tituloId = useId();
   useEffect(() => {
     if (!open) return undefined;
-    const onKey = (e) => { if (e.key === 'Escape') onClose?.(); };
+    const anterior = document.activeElement;
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose?.();
+      // Trampa de foco mínima: Tab no sale del diálogo mientras está abierto.
+      if (e.key === 'Tab' && dialogo.current) {
+        const focusables = [...dialogo.current.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])')]
+          .filter((el) => el.offsetParent !== null);
+        if (!focusables.length) return;
+        const primero = focusables[0];
+        const ultimo = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === primero) { e.preventDefault(); ultimo.focus(); }
+        else if (!e.shiftKey && document.activeElement === ultimo) { e.preventDefault(); primero.focus(); }
+      }
+    };
     document.addEventListener('keydown', onKey);
     document.body.style.overflow = 'hidden';
+    const foco = dialogo.current?.querySelector('input:not([disabled]), select:not([disabled]), textarea:not([disabled])') || dialogo.current;
+    foco?.focus?.();
     return () => {
       document.removeEventListener('keydown', onKey);
       document.body.style.overflow = '';
+      if (anterior && document.contains(anterior)) anterior.focus?.();
     };
   }, [open, onClose]);
 
   if (!open) return null;
   return createPortal(
     <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose?.(); }}>
-      <div className={`modal modal-${size}`} role="dialog" aria-modal="true">
+      <div ref={dialogo} className={`modal modal-${size}`} role="dialog" aria-modal="true" aria-labelledby={tituloId} tabIndex={-1}>
         <div className="modal-head">
           <div>
-            <h3>{title}</h3>
+            <h3 id={tituloId}>{title}</h3>
             {subtitle && <p>{subtitle}</p>}
           </div>
           <button className="icon-btn" onClick={onClose} aria-label="Cerrar"><X size={18} /></button>
@@ -220,11 +239,30 @@ export function rutaDeTarjeta(label = '') {
   return encontrado ? encontrado[1] : '/';
 }
 
+function moduloDeRuta(ruta = '') {
+  if (ruta.startsWith('/inventario')) return 'inventario';
+  if (ruta.startsWith('/compras')) return 'compras';
+  if (ruta.startsWith('/ventas')) return 'ventas';
+  const fijas = {
+    '/contabilidad': 'contabilidad', '/caja': 'caja', '/cobranzas': 'cobranzas',
+    '/clientes': 'clientes', '/distribucion': 'distribucion', '/cambios': 'cambios',
+    '/reportes': 'reportes', '/bi': 'bi', '/mi-reporte': 'mi_reporte',
+  };
+  return fijas[ruta] || '';
+}
+
 export function StatCard({ label, value, hint, icon: Icon, tone = 'orange', trend, onClick }) {
   const navigate = useNavigate();
-  const destino = onClick || (() => navigate(rutaDeTarjeta(label)));
+  const { user } = useAuth();
+  const toast = useToast();
+  const ruta = onClick ? null : rutaDeTarjeta(label);
+  const permitido = !ruta || puede(user, moduloDeRuta(ruta));
+  const destino = onClick || (() => {
+    if (!permitido) return toast('No tienes acceso a este módulo.', 'error');
+    navigate(ruta);
+  });
   return (
-    <button type="button" className="stat-card clickable" onClick={destino} title={`Ver detalle de ${label}`}>
+    <button type="button" className="stat-card clickable" onClick={destino} title={permitido ? `Ver detalle de ${label}` : `${label} · sin acceso`}>
       <div className="stat-top">
         <span className={`stat-icon stat-${tone}`}>{Icon && <Icon size={19} />}</span>
         {trend !== undefined && (
@@ -245,6 +283,7 @@ export function Tabs({ tabs, active, onChange }) {
         <button
           key={tab.value}
           role="tab"
+          aria-selected={active === tab.value}
           className={active === tab.value ? 'active' : ''}
           onClick={() => onChange(tab.value)}
           type="button"
@@ -269,7 +308,7 @@ export function Confirm({ open, onClose, onConfirm, title = '¿Confirmas esta ac
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={loading ? undefined : onClose}
       title={title}
       subtitle={message}
       size="sm"

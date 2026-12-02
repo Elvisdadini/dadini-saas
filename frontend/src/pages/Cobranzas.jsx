@@ -56,7 +56,9 @@ export default function Cobranzas() {
   useEffect(() => {
     cargar();
     cargarVisitas();
-    const timer = window.setInterval(cargarVisitas, 15000);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') cargarVisitas();
+    }, 60000);
     return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -263,7 +265,7 @@ export default function Cobranzas() {
 
       <div className="panel">
         <Tabs tabs={[{ value: 'facturas', label: 'Facturas', count: data?.pedidos?.length }, { value: 'clientes', label: 'Por cliente', count: data?.clientes?.length }, { value: 'pagos', label: 'Pagos recientes' }]} active={tab} onChange={setTab} />
-        {tab === 'facturas' && avanceAbierto && (
+        {tab === 'facturas' && (
           <>
             <div className="panel-body" style={{ paddingBottom: 12 }}>
               <div className="filters">
@@ -279,7 +281,7 @@ export default function Cobranzas() {
                   <tbody>
                     {pedidos.map((p) => (
                       <tr key={p.id} className="clickable" onClick={() => setDetalle(p)}>
-                        <td className="cell-strong">{p.codigo}<span className="cell-sub">{p.forma_pago} · {p.vendedor_nombre.split(' ')[0]}</span>{p.en_mora ? <Badge tone="red">Mora · {p.responsable_cobro_nombre}</Badge> : <Badge tone="green">A tu cargo</Badge>}</td>
+                        <td className="cell-strong">{p.codigo}<span className="cell-sub">{p.forma_pago} · {String(p.vendedor_nombre || '—').split(' ')[0]}</span>{p.en_mora ? <Badge tone="red">Mora · {p.responsable_cobro_nombre}</Badge> : <Badge tone="green">A tu cargo</Badge>}</td>
                         <td>{p.cliente_nombre}<span className="cell-sub">{p.cliente_zona}</span></td>
                         <td><Fecha value={p.vencimiento} short /></td>
                         <td>{p.vencido ? <Badge tone="red">+{p.dias_vencido} días</Badge> : <Badge tone="green">Al día</Badge>}</td>
@@ -300,7 +302,7 @@ export default function Cobranzas() {
           <div className="panel section-gap">
             <div className="panel-head"><div><h3>Informe de avance de cobranza</h3><p>Cartera, vencimientos y visitas de cobro en tiempo real</p></div><BarChart3 size={16} /></div>
             <div className="panel-body">
-              <div className="grid grid-4 mb-16" style={{ gap: 10 }}>
+              <div className="grid grid-4 mb-16">
                 <div className="mini-stat"><span>Total facturas</span><strong>{resumen.facturas || 0}</strong></div>
                 <div className="mini-stat"><span>Vencidas</span><strong className="text-red">{resumen.vencidas || 0}</strong></div>
                 <div className="mini-stat"><span>Al día</span><strong className="text-green">{resumen.al_dia || 0}</strong></div>

@@ -1,7 +1,7 @@
 const express = require('express');
 const { load, save } = require('../db');
 const { authRequired, allow, requirePermiso } = require('../auth');
-const { nextId, audit, num, round2, matches } = require('../utils');
+const { nextId, audit, num, round2, matches, paginar } = require('../utils');
 const { pedidoResumen } = require('../services');
 const { esCoordenaValida } = require('../geo');
 const { asignarCliente, distribuidorDeVendedor, tiposClienteOrdenados } = require('../asignacion');
@@ -19,8 +19,16 @@ function puedeGestionar(req, cliente) {
 router.get('/', (req, res) => {
   const db = load();
   const { search, tipo, zona, con_saldo, ruta_venta, dia_visita, agenda, categoria_cliente_id, vendedor_id, solo_mios } = req.query;
+  // Un solo barrido de pedidos en vez de filtrar la base completa por cliente.
+  const pedidosPorCliente = new Map();
+  (db.pedidos || []).forEach((p) => {
+    if (p.estado === 'cancelado') return;
+    const id = Number(p.cliente_id);
+    if (!pedidosPorCliente.has(id)) pedidosPorCliente.set(id, []);
+    pedidosPorCliente.get(id).push(p);
+  });
   let clientes = db.clientes.map((c) => {
-    const pedidos = db.pedidos.filter((p) => p.cliente_id === c.id && p.estado !== 'cancelado');
+    const pedidos = pedidosPorCliente.get(Number(c.id)) || [];
     return {
       ...c,
       pedidos: pedidos.length,
@@ -52,8 +60,10 @@ router.get('/', (req, res) => {
   const zonas = [...new Set([...zonasActivas.map((z) => z.nombre), ...db.clientes.map((c) => c.zona)].filter(Boolean))].sort();
   const tiposActivos = (db.tipos_cliente || []).filter((t) => t.activo !== false);
   const rutasActivas = (db.rutas_venta || []).filter((r) => r.activa !== false);
+  const pagina = paginar(req, clientes.sort((a, b) => b.comprado - a.comprado));
   return res.json({
-    clientes: clientes.sort((a, b) => b.comprado - a.comprado),
+    clientes: pagina.filas,
+    pagina: pagina.meta,
     zonas,
     zonasCatalogo: zonasActivas,
     tiposCliente: tiposActivos,

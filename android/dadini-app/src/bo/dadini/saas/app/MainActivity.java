@@ -6,6 +6,7 @@ import android.app.Activity;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.location.Location;
+import android.location.LocationListener;
 import android.location.LocationManager;
 import android.provider.MediaStore;
 import android.util.Base64;
@@ -33,6 +34,7 @@ import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -43,6 +45,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -68,6 +71,9 @@ public class MainActivity extends Activity {
     private TextView loadingText;
     private ValueCallback<Uri[]> filePathCallback;
     private boolean fotoDesdePuente;
+    private Runnable splashTimeout;
+    private Location ultimaUbicacion;
+    private String proveedorUbicacion;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -129,7 +135,7 @@ public class MainActivity extends Activity {
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
         settings.setRenderPriority(WebSettings.RenderPriority.HIGH);
         settings.setGeolocationEnabled(true);
-        settings.setUserAgentString(settings.getUserAgentString() + " DadiniSaasApp/21.0.7");
+        settings.setUserAgentString(settings.getUserAgentString() + " DadiniSaasApp/21.0.8");
 
         // Los service workers vienen desactivados en WebView. Se habilitan con
         // un ServiceWorkerClient que delega las peticiones a la red.
@@ -240,6 +246,16 @@ public class MainActivity extends Activity {
             }
         }, 20000);
 
+        // Sin timeout, un 503 del arranque en frío o un restoreState vacío
+        // dejaban la pantalla de carga visible para siempre.
+        splashTimeout = new Runnable() {
+            @Override
+            public void run() {
+                if (loadingView.getVisibility() == View.VISIBLE) mostrarError();
+            }
+        };
+        new Handler().postDelayed(splashTimeout, 45000);
+
         // ---------- Navegación ----------
         webView.setWebViewClient(new WebViewClient() {
             @Override
@@ -259,8 +275,16 @@ public class MainActivity extends Activity {
 
             @Override
             public void onPageFinished(WebView view, String url) {
-
+                webView.removeCallbacks(splashTimeout);
                 loadingView.setVisibility(View.GONE);
+            }
+
+            @Override
+            public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse respuesta) {
+                if (request.isForMainFrame() && respuesta != null && respuesta.getStatusCode() >= 500) {
+                    webView.removeCallbacks(splashTimeout);
+                    mostrarError();
+                }
             }
 
             @Override
@@ -319,12 +343,44 @@ public class MainActivity extends Activity {
         });
 
         if (savedInstanceState != null) {
-
             webView.restoreState(savedInstanceState);
         } else {
-
-            webView.loadUrl(SITE_URL);
+            String inicial = SITE_URL;
+            Uri dato = getIntent().getData();
+            if (dato != null && esDelSitio(dato.toString())) inicial = dato.toString();
+            webView.loadUrl(inicial);
         }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        Uri dato = intent.getData();
+        if (webView != null && dato != null && esDelSitio(dato.toString())) {
+            webView.loadUrl(dato.toString());
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        if (webView != null) webView.onPause();
+        super.onPause();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (webView != null) webView.onResume();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (webView != null) {
+            webView.removeCallbacks(splashTimeout);
+            webView.destroy();
+        }
+        super.onDestroy();
     }
 
     @SuppressLint("InlinedApi")
@@ -344,32 +400,63 @@ public class MainActivity extends Activity {
             if (checkSelfPermission(permiso) != PackageManager.PERMISSION_GRANTED) faltan.add(permiso);
         }
         if (!faltan.isEmpty()) requestPermissions(faltan.toArray(new String[0]), PERMISOS_REQUEST);
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) iniciarUbicacion();
     }
 
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != PERMISOS_REQUEST) return;
+        boolean ubicacion = false;
+        boolean camara = false;
+        for (int i = 0; i < permissions.length; i++) {
+            boolean concedido = grantResults.length > i && grantResults[i] == PackageManager.PERMISSION_GRANTED;
+            if (Manifest.permission.ACCESS_FINE_LOCATION.equals(permissions[i]) && concedido) ubicacion = true;
+            if (Manifest.permission.CAMERA.equals(permissions[i]) && !concedido) camara = true;
+        }
+        if (ubicacion) iniciarUbicacion();
+        if (camara) Toast.makeText(this, "Sin permiso de cámara: el escáner no podrá leer códigos.", Toast.LENGTH_LONG).show();
     }
 
+    // Pedir fixes frescos en segundo plano en vez de fiarse solo de
+    // getLastKnownLocation(), que puede tener horas de antigüedad.
+    @SuppressLint("MissingPermission")
+    private void iniciarUbicacion() {
+        try {
+            LocationManager manager = (LocationManager) getSystemService(LOCATION_SERVICE);
+            if (manager == null) return;
+            String proveedor = manager.isProviderEnabled(LocationManager.GPS_PROVIDER)
+                ? LocationManager.GPS_PROVIDER : LocationManager.NETWORK_PROVIDER;
+            proveedorUbicacion = proveedor;
+            manager.requestLocationUpdates(proveedor, 2000, 5, new LocationListener() {
+                @Override public void onLocationChanged(Location location) { ultimaUbicacion = location; }
+                @Override public void onStatusChanged(String proveedor, int estado, android.os.Bundle extras) { }
+                @Override public void onProviderEnabled(String proveedor) { }
+                @Override public void onProviderDisabled(String proveedor) { }
+            }, getMainLooper());
+        } catch (Exception ignorado) { }
+    }
+
+    @SuppressLint("MissingPermission")
     private String ubicacionNativa() {
         try {
             LocationManager manager = (LocationManager) getSystemService(LOCATION_SERVICE);
             if (manager == null) return null;
-            Location mejor = null;
-            String[] proveedores = {LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER};
-            for (String proveedor : proveedores) {
-                try {
-                    if (!manager.isProviderEnabled(proveedor)) continue;
-                    Location ubicacion = manager.getLastKnownLocation(proveedor);
-                    if (ubicacion != null && (mejor == null || ubicacion.getTime() > mejor.getTime())) mejor = ubicacion;
-                } catch (SecurityException ignorado) { }
+            Location mejor = ultimaUbicacion;
+            if (mejor == null || System.currentTimeMillis() - mejor.getTime() > 60000) {
+                Location fresca = manager.getLastKnownLocation(LocationManager.GPS_PROVIDER);
+                if (fresca != null && (mejor == null || fresca.getTime() > mejor.getTime())) mejor = fresca;
+                proveedorUbicacion = LocationManager.GPS_PROVIDER;
             }
-            if (mejor == null) return null;
+            // Una posición vieja o con poca precisión se descarta: el frontend
+            // continúa su ciclo de lecturas hasta lograr <= 30 m.
+            if (mejor == null || System.currentTimeMillis() - mejor.getTime() > 60000) return null;
             JSONObject json = new JSONObject();
             json.put("latitud", Math.round(mejor.getLatitude() * 1e6) / 1e6);
             json.put("longitud", Math.round(mejor.getLongitude() * 1e6) / 1e6);
             json.put("precision", Math.round(mejor.getAccuracy()));
-            json.put("origen", "gps");
+            json.put("edad_ms", System.currentTimeMillis() - mejor.getTime());
+            json.put("origen", LocationManager.NETWORK_PROVIDER.equals(proveedorUbicacion) ? "red" : "gps");
             return json.toString();
         } catch (Exception error) {
             return null;
@@ -430,9 +517,12 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33
             && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
         String destino = esDelSitio(url) ? url : SITE_URL;
-        int id = (int) (System.currentTimeMillis() % 100000);
-        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(destino));
-        intent.setPackage(getPackageName());
+        int id = destino.hashCode();
+        // Intent explícito a MainActivity: antes se usaba ACTION_VIEW con el
+        // paquete propio, pero no había intent-filter VIEW y el tap no abría nada.
+        Intent intent = new Intent(this, MainActivity.class);
+        intent.setData(Uri.parse(destino));
+        intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent pending = PendingIntent.getActivity(this, id, intent,
             PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification.Builder builder;

@@ -3,7 +3,8 @@
 const express = require('express');
 const { load, save } = require('../db');
 const { authRequired, allow, requirePermiso } = require('../auth');
-const { audit, round2, num, toCSV } = require('../utils');
+const { audit, round2, num, toCSV, paginar } = require('../utils');
+const { porId } = require('../indexes');
 const { rangoFechas, fechaCorta } = require('../services');
 
 const router = express.Router();
@@ -12,7 +13,10 @@ router.use(requirePermiso('contabilidad.ver'));
 router.use(allow('admin', 'dueno', 'contador'));
 
 const hoy = () => new Date().toISOString().slice(0, 10);
-function nombre(db, id) { return (db.usuarios || []).find((u) => u.id === Number(id))?.nombre || '—'; }
+function nombre(db, id, indices) {
+  const mapa = indices || porId(db.usuarios);
+  return mapa.get(Number(id))?.nombre || '—';
+}
 function ids(body) {
   return Array.isArray(body?.ids)
     ? body.ids.map(Number).filter(Boolean)
@@ -45,11 +49,13 @@ router.get('/', (req, res) => {
 router.get('/cajas', (req, res) => {
   const db = load();
   const fecha = req.query.fecha || hoy();
+  const usuarios = porId(db.usuarios);
   const cajas = (db.cajas || []).filter((c) => !fecha || c.fecha === fecha).map((c) => ({
-    ...c, usuario_nombre: nombre(db, c.usuario_id),
-    validado: Boolean(c.validado_por), validado_nombre: c.validado_por ? nombre(db, c.validado_por) : null,
+    ...c, usuario_nombre: nombre(db, c.usuario_id, usuarios),
+    validado: Boolean(c.validado_por), validado_nombre: c.validado_por ? nombre(db, c.validado_por, usuarios) : null,
   })).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
-  return res.json({ fecha, cajas, total: cajas.length });
+  const pagina = paginar(req, cajas);
+  return res.json({ fecha, cajas: pagina.filas, total: cajas.length, pagina: pagina.meta });
 });
 
 router.post('/cajas/:id/validar', requirePermiso('contabilidad.validar_caja'), (req, res) => {
@@ -69,17 +75,21 @@ router.post('/cajas/:id/validar', requirePermiso('contabilidad.validar_caja'), (
 router.get('/pagos', (req, res) => {
   const db = load();
   const [desde, hasta] = rangoFechas(req.query.desde, req.query.hasta);
+  const usuarios = porId(db.usuarios);
+  const clientes = porId(db.clientes);
+  const pedidos = porId(db.pedidos);
   const pagos = (db.pagos || []).filter((p) => {
     const f = fechaCorta(p.fecha);
     return f >= desde && f <= hasta && (req.query.solo_pendientes !== 'true' || !p.validado_por);
   }).map((p) => ({
     ...p,
-    cliente_nombre: (db.clientes || []).find((c) => c.id === Number(p.cliente_id))?.nombre || '—',
-    pedido_codigo: (db.pedidos || []).find((x) => x.id === Number(p.pedido_id))?.codigo || null,
-    usuario_nombre: nombre(db, p.usuario_id),
+    cliente_nombre: clientes.get(Number(p.cliente_id))?.nombre || '—',
+    pedido_codigo: pedidos.get(Number(p.pedido_id))?.codigo || null,
+    usuario_nombre: nombre(db, p.usuario_id, usuarios),
     validado: Boolean(p.validado_por),
   })).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
-  return res.json({ pagos, rango: { desde, hasta }, total: pagos.length });
+  const pagina = paginar(req, pagos);
+  return res.json({ pagos: pagina.filas, rango: { desde, hasta }, total: pagos.length, pagina: pagina.meta });
 });
 
 router.post('/pagos/validar', requirePermiso('contabilidad.validar_pagos'), (req, res) => {
@@ -103,16 +113,19 @@ router.post('/pagos/validar', requirePermiso('contabilidad.validar_pagos'), (req
 router.get('/gastos', (req, res) => {
   const db = load();
   const [desde, hasta] = rangoFechas(req.query.desde, req.query.hasta);
+  const tipos = porId(db.tipos_gasto);
+  const usuarios = porId(db.usuarios);
   const gastos = (db.gastos || []).filter((g) => {
     const f = fechaCorta(g.fecha);
     return f >= desde && f <= hasta && (req.query.solo_pendientes !== 'true' || !g.validado_por);
   }).map((g) => ({
     ...g,
-    tipo: (db.tipos_gasto || []).find((t) => t.id === Number(g.tipo_gasto_id))?.nombre || '—',
-    usuario_nombre: nombre(db, g.usuario_id),
+    tipo: tipos.get(Number(g.tipo_gasto_id))?.nombre || '—',
+    usuario_nombre: nombre(db, g.usuario_id, usuarios),
     validado: Boolean(g.validado_por),
   })).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
-  return res.json({ gastos, rango: { desde, hasta }, total: gastos.length });
+  const pagina = paginar(req, gastos);
+  return res.json({ gastos: pagina.filas, rango: { desde, hasta }, total: gastos.length, pagina: pagina.meta });
 });
 
 router.post('/gastos/validar', requirePermiso('contabilidad.validar_gastos'), (req, res) => {
@@ -158,8 +171,9 @@ router.get('/libros', (req, res) => {
   const db = load();
   const [desde, hasta] = rangoFechas(req.query.desde, req.query.hasta);
   const filas = libro(db, desde, hasta);
+  const pagina = paginar(req, filas);
   return res.json({
-    libros: filas, rango: { desde, hasta },
+    libros: pagina.filas, pagina: pagina.meta, rango: { desde, hasta },
     totales: {
       debe: round2(filas.reduce((s, f) => s + f.debe, 0)),
       haber: round2(filas.reduce((s, f) => s + f.haber, 0)),
@@ -185,14 +199,16 @@ router.get('/libros/export', requirePermiso('contabilidad.libros'), (req, res) =
 router.get('/impuestos', requirePermiso('contabilidad.impuestos'), (req, res) => {
   const db = load();
   const mes = String(req.query.mes || hoy().slice(0, 7)).slice(0, 7);
+  const clientes = porId(db.clientes);
   const facturas = (db.pedidos || []).filter((p) => p.factura && String(p.factura.fecha || p.created_at).slice(0, 7) === mes)
     .map((p) => ({
-      numero: p.factura.numero, fecha: p.factura.fecha, cliente: (db.clientes || []).find((c) => c.id === p.cliente_id)?.nombre || '—',
+      numero: p.factura.numero, fecha: p.factura.fecha, cliente: clientes.get(Number(p.cliente_id))?.nombre || '—',
       total: round2(num(p.factura.total)), iva: round2(num(p.factura.iva)), it: round2(num(p.factura.it)),
       estado: p.factura.estado,
     }));
+  const pagina = paginar(req, facturas);
   return res.json({
-    mes, facturas,
+    mes, facturas: pagina.filas, pagina: pagina.meta,
     totales: {
       facturado: round2(facturas.reduce((s, f) => s + f.total, 0)),
       iva: round2(facturas.reduce((s, f) => s + f.iva, 0)),

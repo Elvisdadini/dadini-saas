@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { api, qs } from '../api';
 import { useAuth } from '../auth';
+import { fechaLocal, fechaLocalMas } from '../fechas';
 import { AreaChart, Bars } from '../charts';
 import {
   Badge, EmptyState, Fecha, Money, Num, PageHeader, ProgressBar, SkeletonRows, StatCard, Tabs, useToast,
@@ -17,14 +18,14 @@ const PERIODOS = [
   { value: 'mes', label: 'Este mes' },
 ];
 
-function iso(date) { return date.toISOString().slice(0, 10); }
+function iso(date) { return fechaLocal(date); }
 
 function rangoDe(periodo) {
-  const hoy = iso(new Date());
+  const hoy = fechaLocal();
   if (periodo === 'hoy') return { desde: hoy, hasta: hoy };
   if (periodo === 'mes') return { desde: `${hoy.slice(0, 7)}-01`, hasta: hoy };
   const dias = periodo === '7d' ? 7 : 30;
-  return { desde: iso(new Date(Date.now() - (dias - 1) * 86400000)), hasta: hoy };
+  return { desde: fechaLocalMas(-(dias - 1)), hasta: hoy };
 }
 
 export default function MiReporte() {

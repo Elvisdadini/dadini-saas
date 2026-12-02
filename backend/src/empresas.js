@@ -40,6 +40,24 @@ function permisosParaModulos(modulos) {
   return TODOS.filter((codigo) => bases.has(codigo) || bases.has(codigo.split('.')[0]));
 }
 
+// Sucursales que un usuario puede ver: el dueño ve todas; cualquier otro,
+// solo la suya y las empresas hijas. Antes el login entregaba todas las
+// sucursales activas y filtraba los nombres de otras empresas.
+function sucursalesVisibles(db, usuario) {
+  const lista = (db && db.sucursales) || [];
+  if (!usuario) return [];
+  if (usuario.rol === 'dueno') return lista;
+  const propio = Number(usuario.sucursal_id || 1);
+  return lista.filter((s) => Number(s.id) === propio || Number(s.padre_id) === propio);
+}
+
+// Módulos contratados por la empresa del usuario. Se usa para limitar los
+// permisos del administrador: contratar "operación" no debe dar contabilidad.
+function modulosDe(db, usuario) {
+  const sucursal = sucursalesVisibles(db, usuario).find((s) => Number(s.id) === Number(usuario?.sucursal_id || 1));
+  return Array.isArray(sucursal?.modulos) && sucursal.modulos.length ? sucursal.modulos : null;
+}
+
 const ROLES_CUPADOS = {
   vendedores: ['ventas', 'preventista', 'vendedor_camion'],
   distribucion: ['distribucion'],
@@ -137,5 +155,6 @@ function notificarVencimientos(db, { forzar = false } = {}) {
 
 module.exports = {
   GRUPOS_MODULOS, MODULOS_CONTRATABLES, ROLES_CUPADOS, limitesPorDefecto, basesDe, permisosParaModulos,
+  sucursalesVisibles, modulosDe,
   conteoPorRol, validarCupo, notificar, notificarVencimientos, fechaBolivia,
 };

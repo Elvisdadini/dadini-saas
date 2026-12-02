@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api';
 import { puede, useAuth } from '../auth';
+import { fechaLocalMas } from '../fechas';
 import Mapa from '../components/Mapa';
 import SensorPOS from '../components/SensorPOS';
 import { distanciaMetros, esCoordenaValida, formatoCoords, obtenerUbicacion } from '../geo';
@@ -176,12 +177,9 @@ export default function VentaNueva() {
   const total = Math.max(0, subtotalNeto - descuento + envio);
   const unidades = lineas.reduce((s, l) => s + l.cantidad, 0);
 
-  const vencimiento = (() => {
-    if (form.forma_pago !== 'credito') return null;
-    const d = new Date();
-    d.setDate(d.getDate() + (Number(form.dias_credito) || 15));
-    return d.toISOString().slice(0, 10);
-  })();
+  const vencimiento = form.forma_pago === 'credito'
+    ? fechaLocalMas(Number(form.dias_credito) || 15)
+    : null;
 
   const capturarUbicacion = async () => {
     setUbicando(true);
@@ -197,12 +195,20 @@ export default function VentaNueva() {
 
   useEffect(() => {
     const items = Object.entries(cart).map(([id, cantidad]) => ({ producto_id: Number(id), cantidad }));
-    if (!items.length) { setEvaluacion(null); return; }
-    api.post('/promociones/evaluar', { items, almacen_id: Number(form.almacen_id), cliente_id: form.cliente_id, almacen_movil_id: almacenMovil?.id })
-      .then(setEvaluacion)
-      .catch(() => {});
+    if (!items.length) { setEvaluacion(null); return undefined; }
+    // Debounce + cancelación: en una caja rápida las respuestas podían llegar
+    // fuera de orden y aplicar el descuento de un carrito anterior.
+    const control = new AbortController();
+    const temporizador = window.setTimeout(() => {
+      api.post('/promociones/evaluar', {
+        items, almacen_id: Number(form.almacen_id), cliente_id: form.cliente_id, almacen_movil_id: almacenMovil?.id,
+      }, { signal: control.signal })
+        .then((r) => { if (!control.signal.aborted) setEvaluacion(r); })
+        .catch(() => {});
+    }, 180);
+    return () => { window.clearTimeout(temporizador); control.abort(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [JSON.stringify(cart), form.almacen_id, form.cliente_id, almacenMovil]);
+  }, [JSON.stringify(cart), form.almacen_id, form.cliente_id, almacenMovil?.id]);
 
   useEffect(() => {
     if (form.forma_pago !== 'qr') return;

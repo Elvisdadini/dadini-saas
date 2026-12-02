@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ArrowDownToLine, ArrowUpFromLine, CheckCircle2, Lock, RefreshCcw, Wallet } from 'lucide-react';
 import { api } from '../api';
 import { useAuth } from '../auth';
+import { hoyLocal } from '../fechas';
 import { Badge, EmptyState, Fecha, Modal, PageHeader, SkeletonRows, StatCard, useToast } from '../ui';
 import { Money, Num } from '../ui';
 
@@ -15,7 +16,7 @@ export default function Caja() {
   const puedeCerrar = ['admin', 'dueno', 'contador'].includes(user?.rol);
   const [actual, setActual] = useState(null);
   const [resumen, setResumen] = useState(null);
-  const [fecha, setFecha] = useState(new Date().toISOString().slice(0, 10));
+  const [fecha, setFecha] = useState(hoyLocal());
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(null);
   const [form, setForm] = useState(VACIO_APERTURA);

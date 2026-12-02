@@ -11,6 +11,18 @@ router.use(authRequired, allow());
 const ROLES = ['admin', 'dueno', 'supervisor', 'ventas', 'preventista', 'vendedor_camion', 'almacen', 'distribucion', 'cobranzas', 'contador'];
 const empresas = require('../empresas');
 
+function passwordTemporal() {
+  return `Dadini-${require('crypto').randomBytes(8).toString('base64url')}`;
+}
+
+// La UI podía activar códigos fuera del techo del puesto y el usuario veía
+// "activo" una función que después el backend ignoraba. Se filtra al escribir.
+function dentroDelTecho(rol, permisos) {
+  const techo = require('../permisos').techoDe(rol);
+  if (!techo || !Array.isArray(permisos)) return permisos;
+  return permisos.filter((c) => techo.includes(c) || (c.includes('.') && techo.includes(c.split('.')[0])));
+}
+
 function validarCupoDestino(db, sucursalId, usuarios) {
   const sucursal = (db.sucursales || []).find((s) => Number(s.id) === Number(sucursalId));
   if (!sucursal?.limites) return;
@@ -71,10 +83,20 @@ function noTocarDueno(req, usuarioId, res) {
   return false;
 }
 
+// Los usuarios son la puerta de entrada a cada empresa: un administrador no
+// puede listar ni modificar cuentas de otra sucursal/empresa.
+function usuariosVisibles(req, db, lista = null) {
+  const ids = new Set(empresas.sucursalesVisibles(db, req.user).map((s) => Number(s.id)));
+  return (lista || db.usuarios || []).filter((u) => ids.has(Number(u.sucursal_id || 1)));
+}
+function usuarioAccesible(req, db, id) {
+  return usuariosVisibles(req, db).find((u) => u.id === Number(id));
+}
+
 router.get('/', (req, res) => {
   const db = load();
   const { search, rol } = req.query;
-  const visibles = sinDueno(req, db.usuarios);
+  const visibles = sinDueno(req, usuariosVisibles(req, db));
   let usuarios = visibles.map(({ password, ...u }) => ({
     ...u,
     pedidos: db.pedidos.filter((p) => p.vendedor_id === u.id).length,
@@ -108,6 +130,9 @@ router.post('/', (req, res) => {
   if (db.usuarios.some((u) => u.email.toLowerCase() === correo)) return res.status(400).json({ error: 'Ya existe un usuario con ese correo.' });
   if (pin && !/^\d{4,8}$/.test(String(pin))) return res.status(400).json({ error: 'El PIN debe tener entre 4 y 8 dígitos.' });
   const sucursalId = Number(req.body?.sucursal_id || req.user.sucursal_id || 1);
+  if (!empresas.sucursalesVisibles(db, req.user).some((s) => Number(s.id) === sucursalId)) {
+    return res.status(403).json({ error: 'No puedes crear usuarios en otra empresa.' });
+  }
   const cupo = empresas.validarCupo(db, sucursalId, rol);
   if (!cupo.ok) return res.status(400).json({ error: cupo.error });
   const repartidor = repartidor_id ? (db.repartidores || []).find((r) => r.id === Number(repartidor_id)) : null;
@@ -119,6 +144,7 @@ router.post('/', (req, res) => {
     : rol === 'distribucion'
       ? (vehiculoLibre(db)?.id || null)
       : (vehiculoDeRepartidor(db, asignado?.id)?.id || null);
+  const temporal = password || passwordTemporal();
   const user = {
     id: nextId(db.usuarios),
     nombre,
@@ -152,25 +178,25 @@ router.post('/', (req, res) => {
     motivo_bloqueo: null,
     bloqueado_en: null,
     activo: true,
-    password: hash(password || 'Dadini2026!'),
+    password: hash(temporal),
     pin: pin ? hash(String(pin)) : null,
     created_at: new Date().toISOString(),
     ultimo_acceso: null,
     plantilla_permisos: plantilla || null,
-    permisos: normalizarPermisos(permisos) || permisosPorPlantilla(plantilla) || permisosPorRol(rol),
+    permisos: dentroDelTecho(rol, normalizarPermisos(permisos) || permisosPorPlantilla(plantilla) || permisosPorRol(rol)),
     bloqueos: bloqueos && typeof bloqueos === 'object' ? { vender: false, cobrar: false, entregar: false, supervisar: false, ...bloqueos } : null,
   };
   db.usuarios.push(user);
   audit(db, req, 'Usuario creado', 'Usuarios', `${user.nombre} · ${user.rol}${asignado ? ` · distribuidor ${asignado.nombre}` : ''}`);
   save();
   const { password: _p, ...safe } = user;
-  return res.status(201).json({ usuario: safe });
+  return res.status(201).json({ usuario: safe, temporal: password ? null : temporal });
 });
 
 router.put('/:id', (req, res) => {
   const db = load();
   if (noTocarDueno(req, req.params.id, res)) return;
-  const user = db.usuarios.find((u) => u.id === Number(req.params.id));
+  const user = usuarioAccesible(req, db, req.params.id);
   if (!user) return res.status(404).json({ error: 'Usuario no encontrado.' });
   const { nombre, email, usuario, rol, cargo, telefono, whatsapp, activo, pin } = req.body || {};
   if (rol && !ROLES.includes(rol)) return res.status(400).json({ error: 'Rol inválido.' });
@@ -191,8 +217,8 @@ router.put('/:id', (req, res) => {
   }
   if (req.body?.sucursal_id !== undefined) {
     const destino = Number(req.body.sucursal_id);
-    const sucursal = (db.sucursales || []).find((s) => Number(s.id) === destino);
-    if (!sucursal) return res.status(400).json({ error: 'La sucursal seleccionada no existe.' });
+    const sucursal = empresas.sucursalesVisibles(db, req.user).find((s) => Number(s.id) === destino);
+    if (!sucursal) return res.status(400).json({ error: 'La sucursal seleccionada no existe o no está autorizada.' });
     const ya = (db.usuarios || []).filter((u) => Number(u.sucursal_id || 1) === destino && Number(u.id) !== Number(user.id));
     validarCupoDestino(db, destino, ya);
     user.sucursal_id = destino;
@@ -238,6 +264,7 @@ router.put('/:id', (req, res) => {
   const permisosNormalizados = normalizarPermisos(req.body?.permisos);
   if (permisosNormalizados) user.permisos = permisosNormalizados;
   if (user.rol === 'admin' || user.rol === 'dueno') user.permisos = permisosPorRol(user.rol);
+  else user.permisos = dentroDelTecho(user.rol, user.permisos);
   if (activo !== undefined) user.activo = Boolean(activo);
   audit(db, req, 'Usuario actualizado', 'Usuarios', `${user.nombre} · ${(user.permisos || []).length} permisos`);
   save();
@@ -248,7 +275,7 @@ router.put('/:id', (req, res) => {
 router.patch('/:id/bloqueo', (req, res) => {
   const db = load();
   if (noTocarDueno(req, req.params.id, res)) return;
-  const user = db.usuarios.find((u) => u.id === Number(req.params.id));
+  const user = usuarioAccesible(req, db, req.params.id);
   if (!user) return res.status(404).json({ error: 'Usuario no encontrado.' });
   if (user.id === req.user.id && req.body?.activo === false) return res.status(400).json({ error: 'No puedes bloquear tu propia cuenta.' });
   user.activo = req.body?.activo !== false;
@@ -263,7 +290,7 @@ router.patch('/:id/bloqueo', (req, res) => {
 router.post('/:id/password', (req, res) => {
   const db = load();
   if (noTocarDueno(req, req.params.id, res)) return;
-  const user = db.usuarios.find((u) => u.id === Number(req.params.id));
+  const user = usuarioAccesible(req, db, req.params.id);
   if (!user) return res.status(404).json({ error: 'Usuario no encontrado.' });
   const nueva = req.body?.password || 'Dadini2026!';
   if (String(nueva).length < 8) return res.status(400).json({ error: 'La contraseña debe tener al menos 8 caracteres.' });
@@ -278,7 +305,7 @@ router.post('/:id/password', (req, res) => {
 router.patch('/:id/permisos', (req, res) => {
   const db = load();
   if (noTocarDueno(req, req.params.id, res)) return;
-  const user = db.usuarios.find((u) => u.id === Number(req.params.id));
+  const user = usuarioAccesible(req, db, req.params.id);
   if (!user) return res.status(404).json({ error: 'Usuario no encontrado.' });
   if (user.rol === 'admin' || user.rol === 'dueno') return res.status(400).json({ error: 'Los administradores tienen todos los permisos.' });
   let permisos = Array.isArray(req.body?.permisos) ? normalizarPermisos(req.body.permisos) : null;
@@ -290,18 +317,18 @@ router.patch('/:id/permisos', (req, res) => {
     if (activo && !permisos.includes(codigo)) permisos.push(codigo);
     if (!activo) permisos = permisos.filter((p) => p !== codigo);
   }
-  user.permisos = permisos;
+  user.permisos = dentroDelTecho(user.rol, permisos);
   user.plantilla_permisos = 'personalizado';
   audit(db, req, 'Permisos actualizados', 'Usuarios', `${user.nombre} · ${permisos.length} funciones activas`);
   save();
   const { password, ...safe } = user;
-  return res.json({ usuario: safe, permisos });
+  return res.json({ usuario: safe, permisos: user.permisos });
 });
 
 router.delete('/:id', (req, res) => {
   const db = load();
   if (noTocarDueno(req, req.params.id, res)) return;
-  const user = db.usuarios.find((u) => u.id === Number(req.params.id));
+  const user = usuarioAccesible(req, db, req.params.id);
   if (!user) return res.status(404).json({ error: 'Usuario no encontrado.' });
   if (user.id === req.user.id) return res.status(400).json({ error: 'No puedes eliminar tu propia cuenta.' });
   if (user.rol === 'admin' && db.usuarios.filter((u) => u.rol === 'admin' && u.activo).length <= 1) {

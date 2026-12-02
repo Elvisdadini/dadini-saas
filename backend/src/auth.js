@@ -41,10 +41,10 @@ function limpiar(value, bloqueados, profundidad = 0) {
 }
 
 function protegerRespuesta(req, res) {
-  if (['admin', 'dueno'].includes(req.user.rol)) return;
   const bloqueados = new Set();
+  const real = require('./tenant').dbReal && require('./tenant').dbReal();
   Object.entries(OCULTOS).forEach(([permiso, claves]) => {
-    if (!tienePermiso(req.user, permiso)) claves.forEach((c) => bloqueados.add(c));
+    if (!tienePermiso(req.user, permiso, real)) claves.forEach((c) => bloqueados.add(c));
   });
   if (!bloqueados.size) return;
   const json = res.json.bind(res);
@@ -57,8 +57,10 @@ function authRequired(req, res, next) {
   if (!token) return res.status(401).json({ error: 'Sesión requerida. Inicia sesión para continuar.' });
   try {
     const payload = verify(token);
-    const db = require('./db').load();
-    const user = db.usuarios.find((u) => u.id === payload.id && u.activo);
+    // La base real es un singleton registrado al iniciar: usarla aquí evita
+    // construir una vista filtrada solo para buscar al usuario del token.
+    const real = require('./tenant').dbReal() || require('./db').load();
+    const user = real.usuarios.find((u) => u.id === payload.id && u.activo);
     if (!user) return res.status(401).json({ error: 'La cuenta ya no está activa.' });
     req.user = {
       id: user.id, nombre: user.nombre, email: user.email, usuario: user.usuario || null,
@@ -72,15 +74,14 @@ function authRequired(req, res, next) {
       almacen_movil_id: user.almacen_movil_id || null,
       dias_visita: Array.isArray(user.dias_visita) ? user.dias_visita : [],
       distribuidor_id: user.repartidor_id || null,
-      permisos: permisosUsuario(user),
+      permisos: permisosUsuario(user, real),
+      modulos: require('./empresas').modulosDe(real, user),
       sucursal_id: Number(user.sucursal_id || 1),
       bloqueos: user.bloqueos || null,
     };
-    req.db = db;
+    req.db = real;
     // La empresa solo puede usar el sistema durante la vigencia contratada.
     if (user.rol !== 'dueno') {
-      const tenantMod = require('./tenant');
-      const real = tenantMod.dbReal() || db;
       const sucursal = (real.sucursales || []).find((s) => Number(s.id) === Number(user.sucursal_id || 1));
       if (sucursal?.activa === false) {
         return res.status(403).json({ error: 'La empresa está desactivada. Contacta al dueño del sistema.' });
@@ -116,8 +117,8 @@ function allow(...roles) {
 function requirePermiso(...codigos) {
   return (req, res, next) => {
     if (!req.user) return res.status(401).json({ error: 'Sesión requerida.' });
-    if (req.user.rol === 'admin' || req.user.rol === 'dueno') return next();
-    if (codigos.some((codigo) => tienePermiso(req.user, codigo))) return next();
+    const real = require('./tenant').dbReal && require('./tenant').dbReal();
+    if (codigos.some((codigo) => tienePermiso(req.user, codigo, real))) return next();
     return res.status(403).json({ error: 'No tienes permiso para esta acción. Solicita acceso a administración.' });
   };
 }
@@ -144,4 +145,4 @@ function compareAsync(password, hashed) {
   return bcrypt.compare(password, hashed);
 }
 
-module.exports = { sign, verify, authRequired, allow, requirePermiso, soloDueno, hash, compare, compareAsync, limpiar };
+module.exports = { sign, verify, authRequired, allow, requirePermiso, soloDueno, hash, compare, compareAsync, limpiar, protegerRespuesta };

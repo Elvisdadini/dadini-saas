@@ -6,11 +6,12 @@ import {
 } from 'lucide-react';
 import { api, qs } from '../api';
 import { ROL_COLOR, ROL_LABEL, rolesVisibles, usuarioVisible, useAuth } from '../auth';
+import { passwordTemporal } from '../seguridad';
 import {
   Avatar, Badge, EmptyState, Estado, Fecha, Modal, Money, PageHeader, SkeletonRows, Tabs, useToast,
 } from '../ui';
 
-const USUARIO_VACIO = { nombre: '', email: '', usuario: '', pin: '', rol: 'ventas', cargo: '', telefono: '', whatsapp: '', password: 'Dadini2026!', repartidor_id: '', vehiculo_id: '', ruta_venta: 'R1', zona_venta: '', geocerca_activa: false, geocerca_radio_m: 50, categoria_cliente_id: '', es_venta_directa: false, salario_base: 2500, comision_venta_pct: 0, comision_distribucion_pct: 0, bono_fijo: 0, descuento_fijo: 0, dias_visita: [1, 2, 3, 4, 5], activo: true, plantilla: '', permisos: [], bloqueos: { vender: false, cobrar: false, entregar: false, supervisar: false } };
+const USUARIO_VACIO = { nombre: '', email: '', usuario: '', pin: '', rol: 'ventas', cargo: '', telefono: '', whatsapp: '', password: '', repartidor_id: '', vehiculo_id: '', ruta_venta: 'R1', zona_venta: '', geocerca_activa: false, geocerca_radio_m: 50, categoria_cliente_id: '', es_venta_directa: false, salario_base: 2500, comision_venta_pct: 0, comision_distribucion_pct: 0, bono_fijo: 0, descuento_fijo: 0, dias_visita: [1, 2, 3, 4, 5], activo: true, plantilla: '', permisos: [], bloqueos: { vender: false, cobrar: false, entregar: false, supervisar: false } };
 
 export default function Administracion() {
   const { user, refresh } = useAuth();
@@ -160,8 +161,12 @@ export default function Administracion() {
     setBusy(true);
     try {
       if (editing) await api.put(`/usuarios/${editing.id}`, form);
-      else await api.post('/usuarios', form);
-      toast(editing ? 'Usuario actualizado' : 'Usuario creado');
+      else {
+        const temporal = form.password || passwordTemporal();
+        await api.post('/usuarios', { ...form, password: temporal });
+        toast(`Usuario creado. Contraseña temporal: ${temporal}`, 'info');
+      }
+      if (editing) toast('Usuario actualizado');
       setModal(false);
       cargarUsuarios();
     } catch (error) { toast(error.message, 'error'); } finally { setBusy(false); }
@@ -191,7 +196,7 @@ export default function Administracion() {
   const resetPassword = async () => {
     setBusy(true);
     try {
-      const data = await api.post(`/usuarios/${reset.id}/password`, { password: 'Dadini2026!' });
+      const data = await api.post(`/usuarios/${reset.id}/password`, { password: passwordTemporal() });
       toast(`Contraseña temporal de ${reset.nombre}: ${data.temporal}`);
       setReset(null);
     } catch (error) { toast(error.message, 'error'); } finally { setBusy(false); }
@@ -530,7 +535,7 @@ export default function Administracion() {
       <Modal open={Boolean(reset)} onClose={() => setReset(null)} title="Restablecer contraseña" subtitle={reset ? `${reset.nombre} · ${reset.email}` : ''} size="sm"
         footer={<><button className="btn btn-ghost" onClick={() => setReset(null)}>Cancelar</button><button className="btn btn-primary" onClick={resetPassword} disabled={busy}>Restablecer</button></>}
       >
-        <div className="notice notice-warn"><Clock size={15} /> Se asignará la contraseña temporal <strong>Dadini2026!</strong> y se pedirá cambiarla en el próximo acceso.</div>
+        <div className="notice notice-warn"><Clock size={15} /> Se generará una contraseña temporal aleatoria y se mostrará una sola vez para entregarla al usuario.</div>
       </Modal>
     </>
   );

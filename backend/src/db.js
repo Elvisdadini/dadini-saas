@@ -8,6 +8,8 @@ const tenant = require('./tenant');
 
 let db = null;
 let colaGuardado = Promise.resolve();
+let guardando = false;
+let ultimoErrorGuardado = null;
 
 async function init() {
   const jsonDir = process.env.DADINI_DATA_DIR || path.join(__dirname, '..', 'data');
@@ -72,9 +74,19 @@ function save() {
     ...(db.sincronizacion || {}),
     ultimo_cambio_local: new Date().toISOString(),
   };
+  // Coalescing: 20 mutaciones en la misma ventana producen UNA escritura,
+  // no 20 reescrituras completas de la base.
+  if (guardando) return db;
+  guardando = true;
   colaGuardado = colaGuardado
-    .then(() => store.guardar(db))
-    .catch((error) => console.error('[db] Error al guardar:', error.message));
+    .then(() => new Promise((resolver) => setTimeout(resolver, 400)))
+    .then(() => { guardando = false; return store.guardar(db); })
+    .catch((error) => {
+      guardando = false;
+      ultimoErrorGuardado = error;
+      console.error('[db] Error al guardar:', error.message);
+    });
+  colaGuardado.catch(() => {});
   return db;
 }
 
@@ -101,7 +113,7 @@ async function guardarAhora() {
 }
 
 function estadoGuardado() {
-  return { base: store.base(), motor: store.modo };
+  return { base: store.base(), motor: store.modo, ultimo_error: ultimoErrorGuardado?.message || null };
 }
 
 module.exports = {

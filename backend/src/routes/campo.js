@@ -1,11 +1,12 @@
 const express = require('express');
 const { load } = require('../db');
-const { authRequired } = require('../auth');
+const { authRequired, requirePermiso } = require('../auth');
+const alcance = require('../alcance');
 const { toCSV, round2, normalize, matches } = require('../utils');
 const { pedidoResumen } = require('../services');
 
 const router = express.Router();
-router.use(authRequired);
+router.use(authRequired, requirePermiso('reportes.ver'));
 
 function filtrosDe(req) {
   const q = req.query;
@@ -33,8 +34,11 @@ function filtrosDe(req) {
 
 function enRango(fecha, f) { return String(fecha).slice(0, 10) >= f.desde && String(fecha).slice(0, 10) <= f.hasta; }
 
-function construir(db, f) {
-  let visitas = db.visitas.filter((v) => ['preventa', 'distribucion'].includes(v.tipo) && enRango(v.fecha, f));
+function construir(db, f, req) {
+  // Sin este filtro un preventista veía visitas y pedidos de todos los vendedores.
+  let visitas = alcance.filtrar(req,
+    db.visitas.filter((v) => ['preventa', 'distribucion'].includes(v.tipo) && enRango(v.fecha, f)),
+    ['usuario_id', 'distribuidor_id', 'vendedor_id']);
   if (f.ruta_venta && f.ruta_venta !== 'todas') visitas = visitas.filter((v) => v.ruta_venta === f.ruta_venta || db.clientes.find((c) => c.id === v.cliente_id)?.ruta_venta === f.ruta_venta);
   if (f.vendedor_id) visitas = visitas.filter((v) => v.usuario_id === f.vendedor_id || db.pedidos.find((p) => p.id === v.pedido_id)?.vendedor_id === f.vendedor_id);
   if (f.distribuidor_id) visitas = visitas.filter((v) => v.distribuidor_id === f.distribuidor_id || db.usuarios.find((u) => u.id === v.usuario_id)?.repartidor_id === f.distribuidor_id);
@@ -43,7 +47,9 @@ function construir(db, f) {
   if (f.motivo && f.motivo !== 'todos') visitas = visitas.filter((v) => v.motivo === f.motivo);
   if (f.search) visitas = visitas.filter((v) => matches(`${v.cliente_nombre || ''} ${v.notas || ''} ${v.codigo || ''}`, f.search));
 
-  let pedidos = db.pedidos.filter((p) => (p.es_preventa || p.es_reacomodo) && enRango(p.created_at, f));
+  let pedidos = alcance.filtrar(req,
+    db.pedidos.filter((p) => (p.es_preventa || p.es_reacomodo) && enRango(p.created_at, f)),
+    ['vendedor_id', 'usuario_id', 'repartidor_id', 'repartidor_asignado_id']);
   if (f.ruta_venta && f.ruta_venta !== 'todas') pedidos = pedidos.filter((p) => p.ruta_venta === f.ruta_venta);
   if (f.vendedor_id) pedidos = pedidos.filter((p) => p.vendedor_id === f.vendedor_id);
   if (f.distribuidor_id) pedidos = pedidos.filter((p) => p.repartidor_asignado_id === f.distribuidor_id);
@@ -141,7 +147,7 @@ function construir(db, f) {
     (pedidoId && m.pedido_id === pedidoId) || (clienteId && m.cliente_id === clienteId && String(m.fecha).slice(0, 10) === String(fecha).slice(0, 10)));
 
   const movimientos = [];
-  db.visitas.filter((v) => enRango(v.fecha, f)).forEach((v) => {
+  alcance.filtrar(req, db.visitas.filter((v) => enRango(v.fecha, f)), ['usuario_id', 'distribuidor_id', 'vendedor_id']).forEach((v) => {
     const wa = whatsappDe(v.pedido_id, v.cliente_id, v.fecha);
     movimientos.push({
       id: `vis-${v.id}`,
@@ -161,7 +167,7 @@ function construir(db, f) {
       notas: v.notas || '',
     });
   });
-  db.pedidos.filter((p) => p.es_preventa && enRango(p.created_at, f)).forEach((p) => {
+  pedidos.filter((p) => p.es_preventa).forEach((p) => {
     const wa = whatsappDe(p.id, p.cliente_id, p.created_at);
     movimientos.push({
       id: `ped-${p.id}`,
@@ -258,7 +264,7 @@ function construir(db, f) {
 
 router.get('/reporte', (req, res) => {
   const db = load();
-  const resultado = construir(db, filtrosDe(req));
+  const resultado = construir(db, filtrosDe(req), req);
   return res.json({
     ...resultado,
     catalogos: {
@@ -273,7 +279,7 @@ router.get('/reporte', (req, res) => {
 
 router.get('/export', (req, res) => {
   const db = load();
-  const { movimientos } = construir(db, filtrosDe(req));
+  const { movimientos } = construir(db, filtrosDe(req), req);
   const csv = toCSV(movimientos, [
     { label: 'Fecha hora', value: (m) => m.fecha },
     { label: 'Tipo', value: (m) => m.tipo },

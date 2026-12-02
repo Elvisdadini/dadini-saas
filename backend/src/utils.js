@@ -103,7 +103,25 @@ function matches(text, query) {
   return normalize(text).includes(normalize(query));
 }
 
+// Paginación opcional: si el cliente no envía page/limit se conserva el
+// comportamiento historico (devolver todo), para no romper pantallas ya
+// desplegadas. Los listados grandes pueden pedir ?page=1&limit=50.
+function paginar(req, lista) {
+  const filas = Array.isArray(lista) ? lista : [];
+  if (req.query?.page === undefined && req.query?.limit === undefined) {
+    return { filas, meta: { total: filas.length, paginado: false } };
+  }
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const solicitado = Number(req.query.limit);
+  const limit = Math.min(500, Math.max(1, Number.isFinite(solicitado) && solicitado > 0 ? solicitado : 50));
+  return {
+    filas: filas.slice((page - 1) * limit, page * limit),
+    meta: { page, limit, total: filas.length, paginas: Math.ceil(filas.length / limit), paginado: true },
+  };
+}
+
 module.exports = {
+  paginar,
   hoy,
   iso,
   addDays,

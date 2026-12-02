@@ -58,7 +58,11 @@ function leerWeb(opciones) {
 // actualización se puede volver a pulsar en cualquier momento.
 export async function obtenerUbicacionPrecisa(opciones = {}) {
   const nativa = ubicacionNativa();
-  if (nativa) return { ...nativa, precision: nativa.precision || 0 };
+  // Solo se acepta la vía nativa si es reciente y suficientemente precisa;
+  // antes se devolvía de inmediato y se saltaba el ciclo de precisión <= 30 m.
+  if (nativa && Number(nativa.precision || 999) <= 30 && Number(nativa.edad_ms || 999999) <= 60000) {
+    return { ...nativa, precision: nativa.precision || 0 };
+  }
   const intentos = opciones.intentos || 4;
   let mejor = null;
   let ultimaLectura = null;

@@ -5,6 +5,8 @@ import {
 } from 'lucide-react';
 import { api } from '../api';
 import { useAuth } from '../auth';
+import { passwordTemporal } from '../seguridad';
+import { hoyLocal } from '../fechas';
 import { Badge, Confirm, Modal, Money, Num, PageHeader, SkeletonRows, StatCard, useToast } from '../ui';
 
 const VACIA = {
@@ -13,7 +15,7 @@ const VACIA = {
   limites: { vendedores: 1, distribucion: 1, almacen: 1, contador: 1, cobranzas: 1, administradores: 1, usuarios: 10 },
   vigencia: { desde: '', hasta: '' },
   notificacion: { activa: true, dias_anticipacion: 30, modo: 'manual' },
-  admin: { nombre: '', usuario: '', email: '', password: 'Dadini2026!', telefono: '' },
+  admin: { nombre: '', usuario: '', email: '', password: '', telefono: '' },
   migrar: { origen_id: '', entidades: [] },
 };
 
@@ -111,9 +113,12 @@ export default function Sucursales() {
     setBusy(true);
     try {
       if (modal === 'nueva') {
-        const r = await api.post('/sucursales/alta-empresa', { ...form, migrar: form.migrar.origen_id ? form.migrar : null });
+        const temporal = form.admin.password || passwordTemporal();
+        const r = await api.post('/sucursales/alta-empresa', {
+          ...form, admin: { ...form.admin, password: temporal }, migrar: form.migrar.origen_id ? form.migrar : null,
+        });
         if (!r.ok) throw new Error(r.error);
-        toast(`Empresa ${r.sucursal?.nombre || ''} registrada con su administrador`);
+        toast(`Empresa ${r.sucursal?.nombre || ''} registrada. Contraseña del administrador: ${temporal}`, 'info');
       } else {
         const r = await api.put(`/sucursales/${modal.id}`, form);
         if (!r.ok) throw new Error(r.error);
@@ -180,7 +185,7 @@ export default function Sucursales() {
   const lista = datos?.sucursales || [];
   const totalVentas = lista.reduce((s, x) => s + Number(x.ventas || 0), 0);
   const totalCartera = lista.reduce((s, x) => s + Number(x.cartera || 0), 0);
-  const vencidas = lista.filter((s) => s.vigencia?.hasta && s.vigencia.hasta < new Date().toISOString().slice(0, 10)).length;
+  const vencidas = lista.filter((s) => s.vigencia?.hasta && s.vigencia.hasta < hoyLocal()).length;
 
   return (
     <>

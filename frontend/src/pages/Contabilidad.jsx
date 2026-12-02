@@ -3,14 +3,15 @@ import {
   BookOpen, Calculator, CheckCircle2, ClipboardCheck, Download, Landmark, Receipt, RefreshCcw, Wallet,
 } from 'lucide-react';
 import { api, downloadCSV, qs } from '../api';
+import { fechaLocal, fechaLocalMas, hoyLocal } from '../fechas';
 import { Badge, EmptyState, Fecha, Money, Num, PageHeader, SkeletonRows, StatCard, Tabs, useToast } from '../ui';
 
-const hoy = () => new Date().toISOString().slice(0, 10);
+const hoy = hoyLocal;
 
 export default function Contabilidad() {
   const toast = useToast();
   const [tab, setTab] = useState('resumen');
-  const [desde, setDesde] = useState(new Date(Date.now() - 29 * 86400000).toISOString().slice(0, 10));
+  const [desde, setDesde] = useState(fechaLocalMas(-29));
   const [hasta, setHasta] = useState(hoy());
   const [fechaCaja, setFechaCaja] = useState(hoy());
   const [data, setData] = useState(null);

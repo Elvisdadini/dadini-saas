@@ -1,7 +1,7 @@
 const express = require('express');
 const { load, save } = require('../db');
 const { authRequired, allow, requirePermiso } = require('../auth');
-const { nextId, nextCode, audit, num, round2, hoy, addDaysISO } = require('../utils');
+const { nextId, nextCode, audit, num, round2, hoy, addDaysISO, paginar } = require('../utils');
 const { pedidoResumen, recalcularCliente, buscarPedidos, stockEn } = require('../services');
 const { config: configCredito, vencimientoDe, diasCredito, normalizarConfig, interesDe } = require('../credito');
 const { esCoordenaValida, validarGeocerca } = require('../geo');
@@ -56,7 +56,8 @@ router.get('/', (req, res) => {
     cancelado: propios.filter((p) => p.estado === 'cancelado').length,
     por_cobrar: propios.filter((p) => p.saldo > 0 && p.estado !== 'cancelado').length,
   };
-  return res.json({ pedidos, counts });
+  const pagina = paginar(req, pedidos);
+  return res.json({ pedidos: pagina.filas, counts, pagina: pagina.meta });
 });
 
 router.get('/programados', (req, res) => {
@@ -113,6 +114,9 @@ router.post('/', requireActividad('vender'), requireHorarioVentas, requirePermis
   if (!almacen) return res.status(400).json({ error: 'Selecciona un almacén válido.' });
   const almacenMovil = almacen_movil_id ? db.almacenes_moviles?.find((a) => a.id === Number(almacen_movil_id) && a.estado === 'activo') : null;
   if (almacen_movil_id && !almacenMovil) return res.status(400).json({ error: 'El almacén móvil seleccionado no está activo.' });
+  if (almacenMovil && req.user.rol === 'vendedor_camion' && Number(req.user.almacen_movil_id || 0) !== Number(almacenMovil.id)) {
+    return res.status(403).json({ error: 'Ese almacén móvil no te fue asignado.' });
+  }
 
   const consolidado = new Map();
   for (const raw of items) {
@@ -214,7 +218,9 @@ router.post('/', requireActividad('vender'), requireHorarioVentas, requirePermis
 
   const vendedor = indices.usuarios.get(Number(vendedorAsignado));
   // Preventa = toma de pedido en ruta: no descuenta stock ni cobra al momento.
-  const esPreventa = vendedor?.rol === 'preventista' || req.body?.prevenir === true;
+  // La preventa la define el PUESTO, no un flag que cualquier rol puede enviar
+  // por API para evitar descuentos de stock y cobros.
+  const esPreventa = vendedor?.rol === 'preventista';
   const pedido = {
     id: nextId(db.pedidos),
     codigo: nextCode(db.pedidos, 'codigo', 'VTA', 1001),
@@ -418,6 +424,11 @@ router.patch('/:id/estado', allow('ventas', 'preventista', 'distribucion'), asyn
   const db = load();
   const pedido = db.pedidos.find((p) => p.id === Number(req.params.id));
   if (!pedido) return res.status(404).json({ error: 'Pedido no encontrado.' });
+  const miPedido = ['admin', 'dueno', 'supervisor'].includes(req.user.rol)
+    || Number(pedido.vendedor_id || pedido.usuario_id) === Number(req.user.id)
+    || (req.user.rol === 'distribucion'
+      && Number(pedido.repartidor_asignado_id || 0) === Number(req.user.repartidor_id || req.user.distribuidor_id || 0));
+  if (!miPedido) return res.status(403).json({ error: 'Este pedido no te corresponde.' });
   const { estado, firma, foto } = req.body || {};
   let firmaUrl = null;
   let fotoUrl = null;
@@ -446,7 +457,7 @@ router.patch('/:id/estado', allow('ventas', 'preventista', 'distribucion'), asyn
       if (!estadoHorario.permitido) return res.status(403).json({ error: estadoHorario.motivo, horario: estadoHorario });
       if (!horario.esPedidoDeHoy(pedido)) return res.status(403).json({ error: 'Solo puedes anular pedidos registrados hoy. Los pedidos de otros días los gestiona almacén o supervisión.' });
       if (Number(pedido.vendedor_id || pedido.usuario_id) !== req.user.id) return res.status(403).json({ error: 'Este pedido pertenece a otro vendedor.' });
-    } else if (!['admin', 'dueno'].includes(req.user.rol) && !(req.user.permisos || []).includes('pedidos_editar')) {
+    } else if (!tienePermiso(req.user, 'pedidos_editar', require('../tenant').dbReal())) {
       return res.status(403).json({ error: 'Solo supervisión o administración puede cancelar pedidos.' });
     }
     pedido.items.forEach((l) => {
@@ -502,7 +513,7 @@ router.patch('/:id/estado', allow('ventas', 'preventista', 'distribucion'), asyn
   return res.json({ pedido: pedidoResumen(db, pedido, true) });
 });
 
-router.post('/:id/pagos', requireActividad('cobrar'), requirePermiso('cobranzas.registrar', 'ventas.registrar_cobranza'), allow('ventas', 'preventista', 'cobranzas', 'distribucion'), (req, res) => {
+router.post('/:id/pagos', requireActividad('cobrar'), requirePermiso('cobranzas.registrar', 'ventas.registrar_cobranza'), allow('ventas', 'preventista', 'cobranzas', 'distribucion', 'vendedor_camion'), (req, res) => {
   const db = load();
   const pedido = db.pedidos.find((p) => p.id === Number(req.params.id));
   if (!pedido) return res.status(404).json({ error: 'Pedido no encontrado.' });
@@ -519,7 +530,7 @@ router.post('/:id/pagos', requireActividad('cobrar'), requirePermiso('cobranzas.
       return res.status(403).json({ error: 'Este pedido no fue asignado a tu ruta.' });
     }
   }
-  if (['ventas', 'preventista'].includes(req.user.rol) && (pedido.vendedor_id !== req.user.id || cobroInfo.en_mora)) {
+  if (['ventas', 'preventista', 'vendedor_camion'].includes(req.user.rol) && (pedido.vendedor_id !== req.user.id || cobroInfo.en_mora)) {
     return res.status(403).json({ error: 'Esta cuenta ya pasó a Cobranzas o no te corresponde. Solo cobras tus créditos al día.' });
   }
   const credito = interesDe(db, pedido);
@@ -611,6 +622,10 @@ router.patch('/:id/asignar-distribuidor', allow('admin', 'dueno', 'supervisor', 
   const db = load();
   const pedido = db.pedidos.find((p) => p.id === Number(req.params.id));
   if (!pedido) return res.status(404).json({ error: 'Pedido no encontrado.' });
+  if (!['admin', 'dueno', 'supervisor'].includes(req.user.rol)
+    && Number(pedido.vendedor_id || pedido.usuario_id || 0) !== Number(req.user.id || 0)) {
+    return res.status(403).json({ error: 'Este pedido no te corresponde.' });
+  }
   const repartidor = (db.repartidores || []).find((r) => r.id === Number(req.body?.distribuidor_id) && r.activo !== false);
   if (!repartidor) return res.status(400).json({ error: 'Selecciona un distribuidor activo.' });
   pedido.repartidor_asignado_id = repartidor.id;
@@ -625,6 +640,9 @@ router.patch('/:id/asignar-ruta', allow('distribucion', 'ventas'), (req, res) =>
   const db = load();
   const pedido = db.pedidos.find((p) => p.id === Number(req.params.id));
   if (!pedido) return res.status(404).json({ error: 'Pedido no encontrado.' });
+  if (req.user.rol === 'ventas' && Number(pedido.vendedor_id || pedido.usuario_id || 0) !== Number(req.user.id || 0)) {
+    return res.status(403).json({ error: 'Este pedido no te corresponde.' });
+  }
   const rutaId = req.body?.ruta_id ? Number(req.body.ruta_id) : null;
   db.rutas.forEach((r) => {
     const tenia = r.paradas.some((p) => p.pedido_id === pedido.id);
@@ -791,7 +809,7 @@ router.patch('/:id/items', requireActividad('vender'), horario.requireHorarioVen
     return res.json({ pedido: pedidoResumen(db, pedido, true) });
   });
 
-router.put('/:id', requireActividad('vender'), horario.requireHorarioVentas, requirePermiso('pedidos_editar'), allow('ventas'), (req, res) => {
+router.put('/:id', requireActividad('vender'), horario.requireHorarioVentas, requirePermiso('pedidos_editar'), allow('ventas', 'supervisor'), (req, res) => {
   const db = load();
   const pedido = db.pedidos.find((p) => p.id === Number(req.params.id));
   if (!pedido) return res.status(404).json({ error: 'Pedido no encontrado.' });

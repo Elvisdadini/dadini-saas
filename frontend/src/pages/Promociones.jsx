@@ -5,6 +5,7 @@ import {
   Tag, Trash2, X,
 } from 'lucide-react';
 import { api } from '../api';
+import { fechaLocalMas, hoyLocal } from '../fechas';
 import { optimizarImagen } from '../imagen';
 import { Badge, EmptyState, Fecha, Modal, PageHeader, SkeletonRows, StatCard, useToast } from '../ui';
 
@@ -15,8 +16,8 @@ const TIPOS = [
   { value: 'mixto', label: 'Promoción mixta', icon: Boxes },
 ];
 
-const hoy = () => new Date().toISOString().slice(0, 10);
-const en60 = () => { const d = new Date(); d.setDate(d.getDate() + 60); return d.toISOString().slice(0, 10); };
+const hoy = hoyLocal;
+const en60 = () => fechaLocalMas(60);
 
 const VACIA = {
   nombre: '', tipo: 'volumen', descripcion: '', productos_ids: [], categorias: [], categorias_clientes: [],

@@ -4,7 +4,7 @@ const path = require('path');
 const multer = require('multer');
 const config = require('../config');
 const { load, save } = require('../db');
-const { authRequired, allow, soloDueno } = require('../auth');
+const { authRequired, allow, requirePermiso, soloDueno } = require('../auth');
 const { audit, num, round2 } = require('../utils');
 const { normalizarConfig, config: configCredito } = require('../credito');
 const { asegurarApkPorDefecto } = require('../apk');
@@ -29,6 +29,39 @@ const subirApk = multer({
 const router = express.Router();
 router.use(authRequired);
 
+// La configuración incluye credenciales cifradas de SIAT y parámetros
+// globales de facturación. Nunca se entregan en claro a un usuario normal:
+// solo se informa si cada secreto está cargado.
+function configuracionPublica(db, req) {
+  const cfg = JSON.parse(JSON.stringify(db.configuracion || {}));
+  if (cfg.fiscal?.siat) {
+    const s = cfg.fiscal.siat;
+    const tiene = (campo) => Boolean(s[campo]);
+    cfg.fiscal.siat = {
+      habilitado: s.habilitado === true,
+      ambiente: s.ambiente || 'piloto',
+      url: s.url || '',
+      modalidad: s.modalidad || cfg.fiscal.modalidad || '',
+      nit: s.nit || cfg.fiscal.nit || '',
+      actividad: s.actividad || cfg.fiscal.actividad || '',
+      secretos: {
+        token: tiene('token'), certificado: tiene('certificado'), clave_privada: tiene('clave_privada'),
+        usuario: tiene('usuario'), contrasena: tiene('contrasena'),
+      },
+      listo_para_enviar: Boolean(s.habilitado && s.url && (s.token || s.usuario)),
+      ultimo_envio: s.ultimo_envio || null,
+      ultimo_resultado: s.ultimo_resultado || null,
+      intentos: s.intentos || 0,
+    };
+  }
+  if (req.user.rol !== 'dueno') {
+    delete cfg.planes;
+    delete cfg.descuentos_globales;
+    delete cfg.cobranza;
+  }
+  return cfg;
+}
+
 router.get('/', (req, res) => {
   const db = load();
   asegurarApkPorDefecto(db, req);
@@ -40,7 +73,7 @@ router.get('/', (req, res) => {
     pedidos_mes: db.pedidos.filter((p) => p.created_at.slice(0, 7) === new Date().toISOString().slice(0, 7)).length,
   };
   return res.json({
-    configuracion: db.configuracion,
+    configuracion: configuracionPublica(db, req),
     credito: configCredito(db),
     uso,
     plan: {
@@ -82,9 +115,14 @@ router.put('/panel-dueno', soloDueno, (req, res) => {
   return res.json({ ok: true, configuracion: db.configuracion });
 });
 
-router.put('/', allow(), (req, res) => {
+router.put('/', requirePermiso('configuracion.editar'), allow(), (req, res) => {
   const db = load();
   const { empresa, plan, credito, planes, descuentos_globales, cobranza, branding, reposicion, rutas: cfgRutas, apk, ventas: cfgVentas } = req.body || {};
+  // Los parámetros globales de planes, descuentos y cobranza son del dueño.
+  const globales = { plan, planes, descuentos_globales, cobranza };
+  if (req.user.rol !== 'dueno' && Object.values(globales).some((v) => v !== undefined)) {
+    return res.status(403).json({ error: 'Solo el dueño del sistema puede modificar planes, descuentos o cobranza global.' });
+  }
   if (empresa) {
     const campos = ['nombre', 'slogan', 'nit', 'direccion', 'telefono', 'email', 'ciudad', 'pais', 'moneda', 'horario'];
     campos.forEach((c) => { if (empresa[c] !== undefined) db.configuracion.empresa[c] = empresa[c]; });

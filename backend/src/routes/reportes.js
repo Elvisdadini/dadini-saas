@@ -1,12 +1,12 @@
 const express = require('express');
 const { load } = require('../db');
-const { authRequired } = require('../auth');
+const { authRequired, requirePermiso } = require('../auth');
 const { tienePermiso } = require('../permisos');
 const { reporte } = require('../services');
 const { toCSV } = require('../utils');
 
 const router = express.Router();
-router.use(authRequired);
+router.use(authRequired, requirePermiso('reportes.ver'));
 
 router.get('/', (req, res) => {
   const db = load();

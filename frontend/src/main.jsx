@@ -5,6 +5,7 @@ import App from './App';
 import { AuthProvider } from './auth';
 import { ToastProvider } from './ui';
 import { instalarTelemetria } from './telemetria';
+import { reenviarCola } from './api';
 import './styles.css';
 
 instalarTelemetria();
@@ -32,5 +33,10 @@ ReactDOM.createRoot(document.getElementById('root')).render(
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+    // El service worker avisa cuando hay red: antes el mensaje se publicaba
+    // pero nadie lo escuchaba y la cola solo se reenviaba con el evento online.
+    navigator.serviceWorker.addEventListener('message', (evento) => {
+      if (evento.data?.tipo === 'SINCRONIZAR') reenviarCola();
+    });
   });
 }

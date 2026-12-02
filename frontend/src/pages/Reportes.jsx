@@ -3,11 +3,12 @@ import { Link } from 'react-router-dom';
 import { AlarmClock, BarChart3, CalendarRange, Download, FileSpreadsheet, Package, RefreshCcw, Search, TrendingUp, Users, Wallet } from 'lucide-react';
 import { api, downloadCSV, qs } from '../api';
 import { puede, useAuth } from '../auth';
+import { fechaLocal, fechaLocalMas } from '../fechas';
 import { AreaChart, Bars, Donut } from '../charts';
 import { Badge, EmptyState, Fecha, Money, Num, PageHeader, SkeletonRows, StatCard, Tabs, useToast } from '../ui';
 import SelectorEmpleadosWhatsapp from '../components/SelectorEmpleadosWhatsapp';
 
-function iso(date) { return date.toISOString().slice(0, 10); }
+function iso(date) { return fechaLocal(date); }
 
 export default function Reportes() {
   const toast = useToast();

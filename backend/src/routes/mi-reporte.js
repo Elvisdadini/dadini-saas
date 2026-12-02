@@ -15,6 +15,13 @@ router.use(requirePermiso('mi_reporte.ver'));
 // Admin/dueño pasan por allow(), pero el reporte sigue siendo el suyo.
 router.use(allow('ventas', 'preventista', 'vendedor_camion', 'distribucion', 'cobranzas'));
 
+// A diferencia de otros reportes, aquí NI el dueño ni el administrador ven
+// datos ajenos: "Mi reporte" es siempre el resultado propio.
+function filtrarMio(req, filas, campos) {
+  const id = Number(req.user?.id);
+  return (filas || []).filter((fila) => campos.some((campo) => Number(fila?.[campo]) === id));
+}
+
 function enRango(fecha, desde, hasta) {
   const f = fechaCorta(fecha);
   return Boolean(f) && f >= desde && f <= hasta;
@@ -36,15 +43,14 @@ function misPedidos(req, db, desde, hasta) {
   const campos = req.user.rol === 'cobranzas'
     ? ['responsable_cobro_id', 'cobrador_id', 'vendedor_id', 'usuario_id']
     : ['vendedor_id', 'repartidor_asignado_id', 'usuario_id'];
-  return alcance.filtrar(req, (db.pedidos || []).filter((p) => p.estado !== 'cancelado' && enRango(p.created_at, desde, hasta)), campos);
+  return filtrarMio(req,(db.pedidos || []).filter((p) => p.estado !== 'cancelado' && enRango(p.created_at, desde, hasta)), campos);
 }
 
 function misRutas(req, db, desde, hasta) {
   const id = Number(req.user.id);
   const repartidor = Number(req.user.repartidor_id);
   return (db.rutas || []).filter((r) => enRango(r.fecha, desde, hasta) && (
-    alcance.verTodo(req)
-    || Number(r.usuario_id) === id || Number(r.creado_por) === id
+    Number(r.usuario_id) === id || Number(r.creado_por) === id
     || (req.user.rol === 'distribucion' && Number(r.repartidor_id) === repartidor)
     || (req.user.rol !== 'distribucion' && Number(r.repartidor_id) === id)
   ));
@@ -54,17 +60,17 @@ function misPagos(req, db, desde, hasta) {
   const campos = req.user.rol === 'cobranzas'
     ? ['usuario_id', 'responsable_cobro_id', 'cobrador_id']
     : ['usuario_id', 'vendedor_id', 'responsable_cobro_id'];
-  return alcance.filtrar(req, (db.pagos || []).filter((p) => enRango(p.fecha, desde, hasta)), campos);
+  return filtrarMio(req,(db.pagos || []).filter((p) => enRango(p.fecha, desde, hasta)), campos);
 }
 
 function misDevoluciones(req, db, desde, hasta) {
-  return alcance.filtrar(req,
+  return filtrarMio(req,
     (db.devoluciones_movil || []).filter((d) => enRango(d.fecha, desde, hasta)),
     ['usuario_id', 'vendedor_id', 'repartidor_id']);
 }
 
 function misVisitas(req, db, desde, hasta) {
-  return alcance.filtrar(req,
+  return filtrarMio(req,
     (db.visitas || []).filter((v) => enRango(v.fecha, desde, hasta)),
     ['usuario_id', 'distribuidor_id']);
 }

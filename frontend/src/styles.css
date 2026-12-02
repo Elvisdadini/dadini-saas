@@ -513,6 +513,14 @@ button.sidebar-brand:focus-visible { box-shadow: inset 0 0 0 2px var(--orange); 
 .sensor-copy span { font-size: 10px; color: #9fc6e8; }
 .sensor-pos .icon-btn { color: #fff; width: 26px; height: 26px; }
 @media (max-width: 760px) { .sensor-pos { right: 8px; bottom: 8px; max-width: 230px; } .sensor-video { width: 56px; height: 44px; } }
+/* En la APK el sensor flotante debe quedar por encima de la barra inferior,
+   no taparla: antes bloqueaba Inicio/Vender/Mi reporte en el POS. */
+@media (max-width: 900px) {
+  .movil-app .sensor-pos { bottom: calc(68px + env(safe-area-inset-bottom)); right: 10px; z-index: 45; max-width: calc(100vw - 20px); }
+  .movil-app .sensor-video { display: none; }
+  .movil-app .sensor-copy span { display: none; }
+  .movil-app .toast-stack { bottom: calc(74px + env(safe-area-inset-bottom)) !important; }
+}
 .pos-products { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .pos-product {
   border: 1px solid var(--line); background: #fff; border-radius: 12px; padding: 11px;
@@ -860,9 +868,13 @@ button.sidebar-brand:focus-visible { box-shadow: inset 0 0 0 2px var(--orange); 
 .movil-grupo h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 9px; }
 .movil-vacio { color: var(--muted); font-size: 13px; }
 .movil-pagina { min-width: 0; }
-.movil-pagina .stat-grid, .movil-pagina .grid-2, .movil-pagina .grid-3, .movil-pagina .grid-4, .movil-pagina .dash-grid { grid-template-columns: 1fr !important; }
+.movil-pagina .stat-grid, .movil-pagina .grid-2, .movil-pagina .grid-3, .movil-pagina .grid-4, .movil-pagina .dash-grid,
+.movil-pagina .mini-kpis, .movil-pagina .grid { grid-template-columns: 1fr !important; }
+/* Los grids con columnas en línea ( Contabilidad, Cobranzas, RutaDetalle… )
+  also deben caer a una columna en la APK; antes cortaban importes. */
+.movil-pagina div[style*="grid-template-columns"] { grid-template-columns: 1fr !important; }
 .movil-pagina .panel { overflow: visible; }
-.movil-bottom { position: fixed; bottom: 0; left: 0; right: 0; z-index: 40; display: grid; grid-template-columns: repeat(4, 1fr); background: #fff; border-top: 1px solid var(--line); padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); }
+.movil-bottom { position: fixed; bottom: 0; left: 0; right: 0; z-index: 40; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: #fff; border-top: 1px solid var(--line); padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); }
 .movil-bottom button { display: flex; flex-direction: column; align-items: center; gap: 3px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 10px; padding: 5px 2px; }
 .movil-bottom button.active { color: var(--orange); font-weight: 700; }
 @media (min-width: 700px) { .movil-main { max-width: 980px; margin: 0 auto; } .movil-grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); } }
@@ -1171,6 +1183,8 @@ button.sidebar-brand:focus-visible { box-shadow: inset 0 0 0 2px var(--orange); 
 [data-theme='oscuro'], [data-theme='dark'] .mini-stat, [data-theme='oscuro'], [data-theme='dark'] .preview-box {
   background: var(--surface); color: var(--text);
 }
+[data-theme='oscuro'], [data-theme='dark'] .modal-foot,
+[data-theme='oscuro'], [data-theme='dark'] .panel-foot { background: var(--surface-2); }
 [data-theme='oscuro'], [data-theme='dark'] .input, [data-theme='oscuro'], [data-theme='dark'] .select, [data-theme='oscuro'], [data-theme='dark'] .textarea {
   background: var(--surface-2); color: var(--text); border-color: var(--line);
 }

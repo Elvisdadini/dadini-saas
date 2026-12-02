@@ -5,11 +5,11 @@ Aplicación Android nueva e independiente de la APK de preventa anterior. Muestr
 seguro que carga https://dadini-saas.onrender.com.
 
 - Paquete: `bo.dadini.saas.app`
-- Versión: `21.0.5` (versionCode 6, cámara habilitada para escáner de códigos)
+- Versión: `21.0.8` (versionCode 9, deep links, splash con timeout y ubicación reciente)
 - Android mínimo: 7.0 (API 24)
 - Ícono y pantalla de inicio: logo DADINI sin marca de agua.
-- Salida: `backend/assets/apk/DADINI-SaaS-21.0.5.apk`
-- Permisos solicitados al abrir: ubicación, cámara, contactos y galería (imágenes).
+- Salida: `backend/assets/apk/DADINI-SaaS-21.0.8.apk`
+- Permisos solicitados al abrir: ubicación, cámara y galería (imágenes). Ya no se pide contactos.
 
 ## Compilar
 
@@ -25,15 +25,16 @@ La firma se guarda en `dadini-app/signing/dadini-saas-release.keystore`
 (ignorado por Git). Consérvala para publicar actualizaciones: sin ella no se
 puede sobrescribir la app instalada. La contraseña **debe** suministrarse en
 `DADINI_APK_PASSWORD` (el script ya no tiene un valor por defecto). El keystore
-actual fue creado con la contraseña usada para firmar la versión 21.0.5; si se
-pierde, habrá que generar uno nuevo y los usuarios tendrán que desinstalar la
-app antes de instalar la versión firmada con la nueva llave.
+actual se usa desde la versión 21.0.8. El script NO genera uno nuevo de forma
+silenciosa: si se pierde, hay que restaurarlo desde backup o pasar
+`-PermitirNuevoKeystore` de forma explícita y avisar a los usuarios que deben
+desinstalar la app antes de instalar la nueva firma.
 
 ## Probar en un teléfono con Android Studio / adb
 
 1. Activa **Depuración USB** en el teléfono y conéctalo por cable.
 2. Verifica: `adb devices` (debe aparecer el equipo como `device`).
-3. Instala: `adb install -r backend/assets/apk/DADINI-SaaS-21.0.5.apk`.
+3. Instala: `adb install -r backend/assets/apk/DADINI-SaaS-21.0.8.apk`.
 4. Abre la app desde el teléfono o con:
    `adb shell monkey -p bo.dadini.saas.app -c android.intent.category.LAUNCHER 1`.
 5. Ver logs: `adb logcat` y filtra por `bo.dadini.saas.app` o `DADINI_WV`.

@@ -48,10 +48,16 @@ export default function Permisos() {
     guardar(siguientes, `${codigo} ${activas.includes(codigo) ? 'desactivado' : 'activado'}`);
   };
 
-  const codigosModulo = (modulo) => [
-    ...(cat?.crud || []).map((c) => `${modulo.base}.${c.codigo}`),
-    ...modulo.sub.map((s) => s.codigo),
-  ];
+  const codigosModulo = (modulo) => {
+    const techo = cat?.techos?.[seleccionado?.rol];
+    const permitido = (codigo) => !techo
+      || techo.includes(codigo)
+      || (codigo.includes('.') && techo.includes(codigo.split('.')[0]));
+    return [
+      ...(cat?.crud || []).map((c) => `${modulo.base}.${c.codigo}`),
+      ...modulo.sub.map((s) => s.codigo),
+    ].filter(permitido);
+  };
 
   const alternarModulo = (modulo) => {
     if (esAdmin) return;

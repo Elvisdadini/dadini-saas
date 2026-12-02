@@ -3,6 +3,7 @@ import {
   BadgePercent, Check, Crown, Pencil, Plus, RefreshCcw, Save, ShieldCheck, Trash2, UserPlus, Users,
 } from 'lucide-react';
 import { api } from '../api';
+import { passwordTemporal } from '../seguridad';
 import { Badge, Modal, PageHeader, SkeletonRows, StatCard, useToast } from '../ui';
 
 const PLAN_VACIO = { nombre: '', precio: '', precio_anual: '', usuarios_incluidos: 5, almacenes_incluidos: 3, descuento_porcentaje: 0, activo: true, caracteristicas: '' };
@@ -23,7 +24,7 @@ export default function Dueno() {
   const [descEdit, setDescEdit] = useState(null);
   const [descForm, setDescForm] = useState(DESCUENTO_VACIO);
   const [ownerModal, setOwnerModal] = useState(false);
-  const [ownerForm, setOwnerForm] = useState({ nombre: '', email: '', password: 'Dadini2026!' });
+  const [ownerForm, setOwnerForm] = useState({ nombre: '', email: '', password: '' });
   const [duenos, setDuenos] = useState([]);
 
   const cargar = useCallback(async () => {
@@ -94,10 +95,11 @@ export default function Dueno() {
   const crearDueno = async () => {
     if (!ownerForm.nombre || !ownerForm.email) return toast('Nombre y correo son obligatorios.', 'error');
     try {
-      await api.post('/usuarios', { ...ownerForm, rol: 'dueno', cargo: 'Dueño del sistema' });
-      toast('Usuario dueño creado con acceso total');
+      const temporal = ownerForm.password || passwordTemporal();
+      await api.post('/usuarios', { ...ownerForm, password: temporal, rol: 'dueno', cargo: 'Dueño del sistema' });
+      toast(`Dueño creado. Contraseña temporal: ${temporal}`, 'info');
       setOwnerModal(false);
-      setOwnerForm({ nombre: '', email: '', password: 'Dadini2026!' });
+      setOwnerForm({ nombre: '', email: '', password: '' });
       await cargar();
     } catch (error) { toast(error.message, 'error'); }
   };

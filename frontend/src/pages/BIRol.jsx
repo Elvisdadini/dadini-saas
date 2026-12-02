@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { api, qs } from '../api';
 import { useAuth } from '../auth';
+import { fechaLocal, fechaLocalMas } from '../fechas';
 import { AreaChart, Bars, Donut } from '../charts';
 import { Badge, EmptyState, Fecha, Money, Num, PageHeader, SkeletonRows, StatCard, useToast } from '../ui';
 
@@ -40,8 +41,8 @@ const TITULO = {
   operacion: ['Tablero operativo', 'Inventario y logística de la sucursal'],
 };
 
-function iso(date) { return date.toISOString().slice(0, 10); }
-function desdeDe(rango) { return iso(new Date(Date.now() - ((rango === '7d' ? 7 : rango === '90d' ? 90 : 30) - 1) * 86400000)); }
+function iso(date) { return fechaLocal(date); }
+function desdeDe(rango) { return fechaLocalMas(-((rango === '7d' ? 7 : rango === '90d' ? 90 : 30) - 1)); }
 
 export default function BIRol() {
   const toast = useToast();

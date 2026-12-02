@@ -7,6 +7,7 @@ const { cifrar, descifrar } = require('./cripto');
 const EVENTOS = ['pedido.creado', 'factura.emitida', 'cobro.registrado', 'cliente.creado', 'inventario.ajustado'];
 const MAX_INTENTOS = 5;
 const TIMEOUT_MS = 8000;
+let enProceso = false;
 
 function asegurar(db) {
   ['webhooks', 'webhook_entregas'].forEach((clave) => { if (!Array.isArray(db[clave])) db[clave] = []; });
@@ -78,6 +79,11 @@ function emitir(evento, payload) {
 }
 
 async function procesarPendientes() {
+  // El job corre cada 5 s: sin este guard dos ejecuciones solapadas enviaban
+  // la misma entrega dos veces antes de marcarla como entregada.
+  if (enProceso) return { procesados: 0, enviados: 0, fallidos: 0, en_proceso: true };
+  enProceso = true;
+  try {
   const db = load();
   asegurar(db);
   const ahora = Date.now();
@@ -127,6 +133,9 @@ async function procesarPendientes() {
   }
   if (pendientes.length) save();
   return { procesados: pendientes.length, enviados, fallidos };
+  } finally {
+    enProceso = false;
+  }
 }
 
 module.exports = { EVENTOS, asegurar, firmar, verificar, crear, publico, emitir, procesarPendientes };

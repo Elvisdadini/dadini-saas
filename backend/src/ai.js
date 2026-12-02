@@ -31,21 +31,21 @@ const HERRAMIENTAS = [
       properties: { periodo: { type: 'string', enum: ['7d', '30d', '90d'], description: 'Período a consultar' } },
       required: [],
     },
-    permiso: null,
+    permiso: 'reportes.ver',
     escritura: false,
   },
   {
     name: 'cobranzas_vencidas',
     description: 'Cuentas vencidas: cantidad, monto total y los clientes con mayor saldo.',
     parameters: { type: 'object', properties: { limite: { type: 'number' } }, required: [] },
-    permiso: null,
+    permiso: 'cobranzas.ver',
     escritura: false,
   },
   {
     name: 'stock_bajo',
     description: 'Productos activos con stock por debajo del mínimo.',
     parameters: { type: 'object', properties: { limite: { type: 'number' } }, required: [] },
-    permiso: null,
+    permiso: 'inventario.ver',
     escritura: false,
   },
   {
@@ -60,14 +60,14 @@ const HERRAMIENTAS = [
       },
       required: [],
     },
-    permiso: null,
+    permiso: 'clientes.ver',
     escritura: false,
   },
   {
     name: 'top_productos',
     description: 'Productos más vendidos del período con unidades y total.',
     parameters: { type: 'object', properties: { periodo: { type: 'string', enum: ['7d', '30d', '90d'] } }, required: [] },
-    permiso: null,
+    permiso: 'reportes.ver',
     escritura: false,
   },
   {
@@ -147,12 +147,25 @@ function herramientaPorNombre(nombre) {
 
 function puedeUsar(user, herramienta) {
   if (!herramienta.permiso) return true;
-  if (['admin', 'dueno'].includes(user?.rol)) return true;
-  return tienePermiso(user, herramienta.permiso);
+  const real = require('./tenant').dbReal && require('./tenant').dbReal();
+  return tienePermiso(user, herramienta.permiso, real);
 }
 
-function resumenVentas(db, args = {}) {
-  const data = dashboard(db, args.periodo || '30d');
+// Las herramientas de lectura trabajan sobre una vista con el alcance del
+// usuario: un vendedor no puede pedirle a la IA la cartera de su compañero.
+function dbPara(req, db) {
+  if (!req || alcance.verTodo(req)) return db;
+  return {
+    ...db,
+    pedidos: alcance.filtrar(req, db.pedidos || [], ['vendedor_id', 'usuario_id', 'repartidor_id', 'repartidor_asignado_id', 'responsable_cobro_id']),
+    clientes: alcance.filtrar(req, db.clientes || [], ['usuario_id', 'vendedor_id', 'creado_por']),
+    visitas: alcance.filtrar(req, db.visitas || [], ['usuario_id', 'vendedor_id', 'distribuidor_id']),
+    pagos: alcance.filtrar(req, db.pagos || [], ['usuario_id', 'vendedor_id', 'responsable_cobro_id']),
+  };
+}
+
+function resumenVentas(db, args = {}, req) {
+  const data = dashboard(dbPara(req, db), args.periodo || '30d');
   return {
     periodo: args.periodo || '30d',
     ventas: data.kpis.ventas_periodo,
@@ -164,12 +177,13 @@ function resumenVentas(db, args = {}) {
   };
 }
 
-function cobranzasVencidas(db, args = {}) {
+function cobranzasVencidas(db, args = {}, req) {
+  const scoped = dbPara(req, db);
   const hoy = new Date().toISOString().slice(0, 10);
-  const vencidas = db.pedidos
+  const vencidas = scoped.pedidos
     .filter((p) => p.saldo > 0 && p.estado !== 'cancelado' && String(p.fecha_vencimiento || '').slice(0, 10) < hoy)
     .sort((a, b) => b.saldo - a.saldo);
-  const clientes = new Map((db.clientes || []).map((c) => [c.id, c.nombre]));
+  const clientes = new Map((scoped.clientes || []).map((c) => [c.id, c.nombre]));
   const limite = Math.max(1, Number(args.limite) || 5);
   return {
     cantidad: vencidas.length,
@@ -191,11 +205,11 @@ function stockBajo(db, args = {}) {
   return { cantidad: filas.length, productos: filas.slice(0, limite) };
 }
 
-function clientesPorZonaDia(db, args = {}) {
+function clientesPorZonaDia(db, args = {}, req) {
   const dia = Number(args.dia) || null;
   const zona = String(args.zona || '').trim().toLowerCase();
   const vendedorId = Number(args.vendedor_id) || null;
-  const clientes = (db.clientes || []).filter((c) => c.activo !== false
+  const clientes = dbPara(req, db).clientes.filter((c) => c.activo !== false
     && (!dia || Number(c.dia_visita) === dia)
     && (!zona || String(c.zona || '').toLowerCase() === zona)
     && (!vendedorId || Number(c.vendedor_id) === vendedorId));
@@ -205,8 +219,8 @@ function clientesPorZonaDia(db, args = {}) {
   };
 }
 
-function topProductos(db, args = {}) {
-  const data = dashboard(db, args.periodo || '30d');
+function topProductos(db, args = {}, req) {
+  const data = dashboard(dbPara(req, db), args.periodo || '30d');
   return { productos: data.top_productos };
 }
 
@@ -290,18 +304,19 @@ function crearPedidoPorIA(db, args, req) {
 function ejecutarHerramienta(db, herramienta, args, req, confirmada = false) {
   if (!herramienta) return { error: 'Herramienta no reconocida.' };
   if (!puedeUsar(req.user, herramienta)) return { error: 'Tu usuario no tiene permiso para esta acción.' };
+  const scoped = dbPara(req, db);
   if (herramienta.escritura && !confirmada) {
     return { requiere_confirmacion: true, herramienta: herramienta.name, args, resumen: resumenAccion(herramienta.name, args) };
   }
 
   switch (herramienta.name) {
-    case 'resumen_ventas': return resumenVentas(db, args);
-    case 'cobranzas_vencidas': return cobranzasVencidas(db, args);
-    case 'stock_bajo': return stockBajo(db, args);
-    case 'clientes_por_zona_dia': return clientesPorZonaDia(db, args);
-    case 'top_productos': return topProductos(db, args);
+    case 'resumen_ventas': return resumenVentas(scoped, args, req);
+    case 'cobranzas_vencidas': return cobranzasVencidas(scoped, args, req);
+    case 'stock_bajo': return stockBajo(scoped, args);
+    case 'clientes_por_zona_dia': return clientesPorZonaDia(scoped, args, req);
+    case 'top_productos': return topProductos(scoped, args, req);
     case 'buscar_documentos': {
-      const resultados = rag.buscar(db, String(args.consulta || ''), { tipo: args.tipo, limite: Number(args.limite) || 5 });
+      const resultados = rag.buscar(scoped, String(args.consulta || ''), { tipo: args.tipo, limite: Number(args.limite) || 5 });
       return { ok: true, resultados };
     }
     case 'crear_pedido': return crearPedidoPorIA(db, args, req);
@@ -476,8 +491,8 @@ function ejecutarAccion({ herramienta, args }, req) {
 
 // Alertas proactivas calculadas en el servidor, sin llamar a la IA (gratis y
 // siempre disponibles, incluso si no hay API key).
-function alertas() {
-  const db = load();
+function alertas(req) {
+  const db = dbPara(req, load());
   const hoy = new Date().toISOString().slice(0, 10);
   const resultado = [];
 

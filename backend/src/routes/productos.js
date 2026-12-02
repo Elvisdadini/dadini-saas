@@ -1,7 +1,7 @@
 const express = require('express');
 const { load, save } = require('../db');
 const { authRequired, allow, requirePermiso } = require('../auth');
-const { nextId, audit, num, round2, matches } = require('../utils');
+const { nextId, audit, num, round2, matches, paginar } = require('../utils');
 const { productoResumen, stockEn, stockDe } = require('../services');
 const { buildIndices } = require('../indexes');
 const kardex = require('../kardex');
@@ -34,8 +34,10 @@ router.get('/', (req, res) => {
     ? db.producto_categorias.filter((c) => c.activa !== false).map((c) => c.nombre)
     : [...new Set(db.productos.filter((p) => p.activo).map((p) => p.categoria))];
   const marcas = (db.producto_marcas || []).filter((m) => m.activa !== false).map((m) => m.nombre);
+  const pagina = paginar(req, productos.sort((a, b) => a.nombre.localeCompare(b.nombre)));
   return res.json({
-    productos: productos.sort((a, b) => a.nombre.localeCompare(b.nombre)),
+    productos: pagina.filas,
+    pagina: pagina.meta,
     categorias,
     marcas,
     catalogo: {

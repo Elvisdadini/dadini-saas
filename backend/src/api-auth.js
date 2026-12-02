@@ -30,6 +30,9 @@ function apiKeyRequired(req, res, next) {
   token.ultimo_uso = new Date().toISOString();
   req.apiToken = { id: token.id, nombre: token.nombre, scopes: token.scopes || [], sucursal_id: token.sucursal_id || 1 };
   req.user = { id: null, nombre: `API ${token.nombre || token.prefijo || ''}`, rol: 'api', permisos: [] };
+  // La API pública también respeta el ocultamiento financiero: un scope de
+  // reportes no debía entregar costos, márgenes ni utilidad.
+  require('./auth').protegerRespuesta(req, res);
   const tenant = require('./tenant');
   return tenant.ejecutar(req.apiToken.sucursal_id, () => next());
 }

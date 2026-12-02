@@ -3,6 +3,7 @@ import { AlertTriangle, ArrowLeftRight, CalendarClock, CheckCircle2, ClipboardLi
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../auth';
+import { hoyLocal } from '../fechas';
 import { Badge, EmptyState, Fecha, Modal, PageHeader, SkeletonRows, StatCard, useToast } from '../ui';
 import { Num } from '../ui';
 
@@ -164,7 +165,7 @@ export default function Kardex() {
               <thead><tr><th>Producto</th><th>Lote</th><th>Vencimiento</th><th>Almacén</th><th className="num">Cantidad</th><th>Estado</th><th /></tr></thead>
               <tbody>
                 {lotes.map((l, i) => {
-                  const estado = l.estado || (l.fecha_vencimiento < new Date().toISOString().slice(0, 10) ? 'vencido' : 'vigente');
+                  const estado = l.estado || (l.fecha_vencimiento < hoyLocal() ? 'vencido' : 'vigente');
                   return (
                     <tr key={l.id || `l${i}`}>
                       <td className="cell-strong">{l.producto_nombre}<span className="cell-sub">{l.producto_sku}</span></td>

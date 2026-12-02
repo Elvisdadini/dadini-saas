@@ -6,17 +6,14 @@ import {
 } from 'lucide-react';
 import { api } from '../api';
 import { useAuth } from '../auth';
+import { fechaLocalMas } from '../fechas';
 import Mapa from '../components/Mapa';
 import BotonWhatsapp from '../components/BotonWhatsapp';
 import FirmaCanvas from '../components/FirmaCanvas';
 import { formatoCoords, obtenerUbicacion } from '../geo';
 import { Badge, EmptyState, Estado, Fecha, Modal, Money, PageHeader, SkeletonRows, StatCard, useToast } from '../ui';
 
-const mañana = () => {
-  const d = new Date();
-  d.setDate(d.getDate() + 1);
-  return d.toISOString().slice(0, 10);
-};
+const mañana = () => fechaLocalMas(1);
 
 export default function PedidosProgramados() {
   const { user } = useAuth();

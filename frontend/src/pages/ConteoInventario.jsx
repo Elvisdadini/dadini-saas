@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Boxes, Camera, CheckCircle2, ClipboardList, Lock, RefreshCcw, Search, ShieldCheck } from 'lucide-react';
 import { api, qs } from '../api';
+import { hoyLocal } from '../fechas';
 import { Badge, EmptyState, Fecha, Modal, PageHeader, SkeletonRows, StatCard, Tabs, useToast } from '../ui';
 import EscanerCodigos from '../components/EscanerCodigos';
 
-const hoy = () => new Date().toISOString().slice(0, 10);
+const hoy = hoyLocal;
 const VACIO = { tipo: 'semanal', fecha: hoy(), almacen_id: '', responsable_1_id: '', responsable_2_id: '', notas: '' };
 const TONE = { correcto: 'green', diferencia: 'red', pendiente: 'amber' };
 

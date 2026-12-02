@@ -62,7 +62,11 @@ export default function Dashboard() {
   }
   if (!data) return null;
 
-  const k = data.kpis;
+  const k = data.kpis || {};
+  const ir = (ruta, modulo) => () => {
+    if (!puede(user, modulo)) return toast('No tienes acceso a este módulo.', 'error');
+    navigate(ruta);
+  };
 
   return (
     <>
@@ -86,11 +90,11 @@ export default function Dashboard() {
       />
 
       <div className="stat-grid">
-        <StatCard label="Ventas de hoy" value={<Money value={k.ventas_hoy} />} hint={`${k.pedidos_hoy} pedidos registrados`} icon={ShoppingCart} tone="orange" trend={trendHoy} onClick={() => navigate('/ventas')} />
-        <StatCard label="Por cobrar" value={<Money value={k.por_cobrar} />} hint={`${k.cobranzas_vencidas} facturas vencidas`} icon={Wallet} tone="red" onClick={() => navigate('/cobranzas')} />
-        <StatCard label="Pedidos pendientes" value={k.pedidos_pendientes} hint="Por preparar y despachar" icon={Clock3} tone="blue" onClick={() => navigate('/ventas')} />
-        <StatCard label="Entregas en ruta" value={k.en_ruta} hint={`${data.rutas.filter((r) => r.estado === 'en_camino').length} rutas activas hoy`} icon={Truck} tone="purple" onClick={() => navigate('/distribucion')} />
-        <StatCard label="Stock bajo" value={k.stock_bajo} hint="Productos por reponer" icon={Package} tone="amber" onClick={() => navigate('/inventario')} />
+        <StatCard label="Ventas de hoy" value={<Money value={k.ventas_hoy} />} hint={`${k.pedidos_hoy} pedidos registrados`} icon={ShoppingCart} tone="orange" trend={trendHoy} onClick={ir('/ventas', 'ventas')} />
+        <StatCard label="Por cobrar" value={<Money value={k.por_cobrar} />} hint={`${k.cobranzas_vencidas} facturas vencidas`} icon={Wallet} tone="red" onClick={ir('/cobranzas', 'cobranzas')} />
+        <StatCard label="Pedidos pendientes" value={k.pedidos_pendientes} hint="Por preparar y despachar" icon={Clock3} tone="blue" onClick={ir('/ventas', 'ventas')} />
+        <StatCard label="Entregas en ruta" value={k.en_ruta} hint={`${(data.rutas || []).filter((r) => r.estado === 'en_camino').length} rutas activas hoy`} icon={Truck} tone="purple" onClick={ir('/distribucion', 'distribucion')} />
+        <StatCard label="Stock bajo" value={k.stock_bajo} hint="Productos por reponer" icon={Package} tone="amber" onClick={ir('/inventario', 'inventario')} />
       </div>
 
       <div className="dash-grid">
@@ -142,7 +146,7 @@ export default function Dashboard() {
             <table className="data-table">
               <thead><tr><th>Pedido</th><th>Cliente</th><th>Fecha</th><th className="num">Total</th><th>Estado</th><th>Pago</th></tr></thead>
               <tbody>
-                {data.recientes.map((p) => (
+                {(data.recientes || []).map((p) => (
                   <tr key={p.id} className="clickable" onClick={() => navigate(`/ventas/${p.id}`)}>
                     <td className="cell-strong">{p.codigo}<span className="cell-sub">{CANAL_LABEL[p.canal]}</span></td>
                     <td>{p.cliente_nombre}<span className="cell-sub">{p.cliente_zona}</span></td>
@@ -159,10 +163,10 @@ export default function Dashboard() {
 
         <div className="grid" style={{ gap: 16 }}>
           <div className="panel">
-            <div className="panel-head"><div><h3>Alertas operativas</h3><p>Lo que requiere tu atención</p></div><span className="badge badge-amber">{data.alertas.length}</span></div>
+            <div className="panel-head"><div><h3>Alertas operativas</h3><p>Lo que requiere tu atención</p></div><span className="badge badge-amber">{(data.alertas || []).length}</span></div>
             <div className="panel-body" style={{ paddingTop: 8, paddingBottom: 8 }}>
-              {data.alertas.length === 0 && <p className="small muted">Sin alertas. Todo está bajo control.</p>}
-              {data.alertas.map((a, i) => (
+              {(data.alertas || []).length === 0 && <p className="small muted">Sin alertas. Todo está bajo control.</p>}
+              {(data.alertas || []).map((a, i) => (
                 <div className="alert-item" key={i}>
                   <span className={`alert-icon ${a.tipo}`}>{a.tipo === 'stock' ? <Package size={15} /> : a.tipo === 'cobranza' ? <Wallet size={15} /> : <Clock3 size={15} />}</span>
                   <div><strong>{a.titulo}</strong><p>{a.detalle}</p></div>
@@ -174,8 +178,8 @@ export default function Dashboard() {
           <div className="panel">
             <div className="panel-head"><div><h3>Rutas de hoy</h3><p>Seguimiento de entregas</p></div><button className="link-btn" onClick={() => navigate('/distribucion')}>Gestionar</button></div>
             <div className="panel-body" style={{ paddingTop: 8, paddingBottom: 8 }}>
-              {data.rutas.length === 0 && <p className="small muted">Aún no hay rutas programadas para hoy.</p>}
-              {data.rutas.map((r) => (
+              {(data.rutas || []).length === 0 && <p className="small muted">Aún no hay rutas programadas para hoy.</p>}
+              {(data.rutas || []).map((r) => (
                 <div className="route-mini" key={r.id} onClick={() => navigate(`/distribucion/${r.id}`)} style={{ cursor: 'pointer' }}>
                   <span style={{ fontSize: 22 }}>{r.emoji}</span>
                   <div className="rm-copy">
@@ -196,7 +200,7 @@ export default function Dashboard() {
                 {puede(user, 'cobranzas') && <button className="quick-action" onClick={() => navigate('/cobranzas')}><span className="qa-icon stat-green"><CircleDollarSign size={15} /></span> Registrar cobro</button>}
                 {puede(user, 'distribucion') && <button className="quick-action" onClick={() => navigate('/distribucion')}><span className="qa-icon stat-purple"><Truck size={15} /></span> Planificar ruta</button>}
                 {puede(user, 'inventario') && <button className="quick-action" onClick={() => navigate('/inventario')}><span className="qa-icon stat-blue"><Boxes size={15} /></span> Reponer stock</button>}
-                {puede(user, 'administracion') && <button className="quick-action" onClick={() => navigate('/reportes')}><span className="qa-icon stat-navy"><BadgeDollarSign size={15} /></span> Ver reportes</button>}
+                {puede(user, 'reportes') && <button className="quick-action" onClick={ir('/reportes', 'reportes')}><span className="qa-icon stat-navy"><BadgeDollarSign size={15} /></span> Ver reportes</button>}
                 {puede(user, 'administracion') && <button className="quick-action" onClick={() => navigate('/administracion')}><span className="qa-icon stat-amber"><Users size={15} /></span> Gestionar equipo</button>}
               </div>
             </div>
@@ -208,7 +212,7 @@ export default function Dashboard() {
         <div className="panel">
           <div className="panel-head"><div><h3>Productos más vendidos</h3><p>Top 5 del período seleccionado</p></div><button className="link-btn" onClick={() => navigate('/inventario')}>Inventario</button></div>
           <div className="panel-body" style={{ paddingTop: 8 }}>
-            {data.top_productos.map((p, i) => (
+            {(data.top_productos || []).map((p, i) => (
               <div className="top-product" key={p.producto_id}>
                 <span className="product-thumb">{p.emoji || '📦'}</span>
                 <div className="tp-name"><strong>{p.nombre}</strong><span>{p.cantidad} unidades vendidas</span></div>

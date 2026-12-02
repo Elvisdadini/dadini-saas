@@ -46,7 +46,15 @@ export function AreaChart({ data = [], height = 280, showPrevious = true, label 
 
   const line = smoothPath(points);
   const prevLine = smoothPath(prevPoints);
-  const area = points.length ? `${line} L ${points[points.length - 1].x} ${PAD.top + innerH} L ${points[0].x} ${PAD.top + innerH} Z` : '';
+  // Con 0 puntos no hay área; con 1 punto `smoothPath` devuelve '' y antes se
+  // generaba un path inválido que empezaba con "L" (error en la consola del
+  // navegador en Contabilidad/Administración). Dibujamos una barra mínima.
+  const baseY = PAD.top + innerH;
+  const area = line
+    ? `${line} L ${points[points.length - 1].x} ${baseY} L ${points[0].x} ${baseY} Z`
+    : points.length === 1
+      ? `M ${points[0].x} ${baseY} L ${points[0].x} ${points[0].y} L ${points[0].x} ${baseY} Z`
+      : '';
 
   const ticks = [0, 0.25, 0.5, 0.75, 1];
   const labelsEvery = Math.ceil(data.length / 7);

@@ -1,7 +1,8 @@
 const express = require('express');
 const { load, save } = require('../db');
 const { authRequired, allow, requirePermiso } = require('../auth');
-const { nextId, audit } = require('../utils');
+const { nextId, audit, paginar } = require('../utils');
+const { porId } = require('../indexes');
 const { esCoordenaValida, distanciaKm } = require('../geo');
 const { subirFoto } = require('../fotos');
 
@@ -10,10 +11,13 @@ router.use(authRequired);
 
 const TIPOS = ['venta', 'cobranza', 'distribucion', 'alta_cliente', 'visita', 'preventa'];
 
-function enriquecer(db, visita) {
-  const cliente = db.clientes.find((c) => c.id === visita.cliente_id);
-  const pedido = db.pedidos.find((p) => p.id === visita.pedido_id);
-  const usuario = db.usuarios.find((u) => u.id === visita.usuario_id);
+function enriquecer(db, visita, indices) {
+  const idx = indices || {
+    clientes: porId(db.clientes), pedidos: porId(db.pedidos), usuarios: porId(db.usuarios),
+  };
+  const cliente = idx.clientes.get(Number(visita.cliente_id));
+  const pedido = idx.pedidos.get(Number(visita.pedido_id));
+  const usuario = idx.usuarios.get(Number(visita.usuario_id));
   const distanciaCliente = cliente && esCoordenaValida(cliente.latitud, cliente.longitud)
     ? distanciaKm(visita, cliente)
     : null;
@@ -51,9 +55,15 @@ router.get('/', (req, res) => {
   if (hasta) visitas = visitas.filter((v) => String(v.fecha).slice(0, 10) <= hasta);
   visitas.sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
   const total = visitas.length;
+  const pagina = paginar(req, visitas);
+  const filas = req.query.page !== undefined ? pagina.filas : visitas.slice(0, Number(limit) || 200);
+  const indices = {
+    clientes: porId(db.clientes), pedidos: porId(db.pedidos), usuarios: porId(db.usuarios),
+  };
   return res.json({
-    visitas: visitas.slice(0, Number(limit) || 200).map((v) => enriquecer(db, v)),
+    visitas: filas.map((v) => enriquecer(db, v, indices)),
     total,
+    pagina: pagina.meta,
   });
 });
 
@@ -125,16 +135,31 @@ router.get('/agenda', (req, res) => {
     && pasaZona(cliente)
     && (!vendedorId || cliente.vendedor_id === vendedorId || cliente.vendedor_id === req.user.id);
 
+  // Agrupar una sola vez: antes se recorrían todas las visitas y pedidos por
+  // cada cliente de la agenda (O(clientes × registros)).
+  const porCliente = (lista, claveFecha) => {
+    const mapa = new Map();
+    (lista || []).forEach((fila) => {
+      const id = Number(fila.cliente_id);
+      if (!mapa.has(id)) mapa.set(id, []);
+      mapa.get(id).push(fila);
+    });
+    return mapa;
+  };
+  const visitasPorCliente = porCliente(db.visitas);
+  const pedidosPorCliente = porCliente(db.pedidos);
+  const inicioMes = `${hoyISO.slice(0, 7)}-01`;
+
   const clientes = db.clientes
     .filter(aplicaFiltros)
     .map((c) => {
-      const visitasCliente = db.visitas
-        .filter((v) => v.cliente_id === c.id && v.tipo === 'preventa' && String(v.fecha).slice(0, 10) === hoyISO)
+      const visitasCliente = (visitasPorCliente.get(Number(c.id)) || [])
+        .filter((v) => v.tipo === 'preventa' && String(v.fecha).slice(0, 10) === hoyISO)
         .sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
-      const pedidos = db.pedidos.filter((p) => p.cliente_id === c.id && p.es_preventa && String(p.created_at).slice(0, 10) === hoyISO);
-      const inicioMes = `${hoyISO.slice(0, 7)}-01`;
-      const pedidosMes = db.pedidos.filter((p) => p.cliente_id === c.id && p.estado !== 'cancelado' && String(p.created_at).slice(0, 10) >= inicioMes);
-      const visitasMes = db.visitas.filter((v) => v.cliente_id === c.id && v.tipo === 'preventa' && String(v.fecha).slice(0, 10) >= inicioMes);
+      const pedidosCliente = pedidosPorCliente.get(Number(c.id)) || [];
+      const pedidos = pedidosCliente.filter((p) => p.es_preventa && String(p.created_at).slice(0, 10) === hoyISO);
+      const pedidosMes = pedidosCliente.filter((p) => p.estado !== 'cancelado' && String(p.created_at).slice(0, 10) >= inicioMes);
+      const visitasMes = (visitasPorCliente.get(Number(c.id)) || []).filter((v) => v.tipo === 'preventa' && String(v.fecha).slice(0, 10) >= inicioMes);
       return {
         ...c,
         visitada: visitasCliente.length > 0,

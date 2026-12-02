@@ -5,7 +5,7 @@ const COLA_KEY = 'dadini_cola_offline';
 // Rutas que nunca se encolan: credenciales, archivos grandes y Firmas/APK.
 const NO_ENCOLAR = [
   '/auth/login', '/auth/pin', '/auth/perfil', '/auth/password', '/auth/2fa', '/telemetria', '/ia',
-  '/configuracion/apk', '/catalogo-pdf/guardar', '/productos-imagenes',
+  '/configuracion/apk', '/catalogo-pdf/guardar', '/productos-imagenes', '/promociones/evaluar',
 ];
 
 export function getToken() {
@@ -76,7 +76,10 @@ export async function reenviarCola() {
       const item = items[i];
       window.dispatchEvent(new CustomEvent('dadini:sincronizando', { detail: { actual: i + 1, total: items.length } }));
       const headers = {};
-      if (item.token) headers.Authorization = `Bearer ${item.token}`;
+      // Si el usuario volvió a iniciar sesión, se usa el token vigente en vez
+      // del guardado cuando se encoló la operación.
+      const tokenActual = getToken() || item.token;
+      if (tokenActual) headers.Authorization = `Bearer ${tokenActual}`;
       if (item.body !== undefined) headers['Content-Type'] = 'application/json';
       try {
         const respuesta = await fetch(`${BASE}${item.path}`, {
@@ -90,14 +93,14 @@ export async function reenviarCola() {
           continue;
         }
         if (respuesta.status === 401) {
-          setToken(null);
-          item._descartar = true;
+          // No descartar la venta/cobro encolado: puede faltar solo la sesión.
+          item.intentos = (item.intentos || 0) + 1;
+          errores.push({ path: item.path, error: 'Sesión vencida: se reenviará al volver a ingresar.' });
           window.dispatchEvent(new CustomEvent('dadini:unauthorized'));
-          continue;
+          break;
         }
         item.intentos = (item.intentos || 0) + 1;
         if (respuesta.status >= 400 && respuesta.status < 500) {
-          item._descartar = true;
           errores.push({ path: item.path, error: `HTTP ${respuesta.status}` });
           continue;
         }
@@ -112,8 +115,15 @@ export async function reenviarCola() {
         break;
       }
     }
-    // _ok: enviado correctamente · _descartar: error del cliente (4xx).
-    // Los errores de red/5xx se conservan con su contador de intentos.
+    // Tope de intentos para no reenviar eternamente un registro inválido;
+    // el error se informa al usuario en lugar de perderse en silencio.
+    items.forEach((item) => {
+      if (!item._ok && (item.intentos || 0) >= 10) {
+        item._descartar = true;
+        errores.push({ path: item.path, error: 'Se agotaron los intentos; revisa el registro.' });
+      }
+    });
+    // _ok: enviado correctamente. Red/5xx/4xx se conservan con su contador.
     const restantes = items.filter((x) => !x._ok && !x._descartar);
     guardarCola(restantes);
     window.dispatchEvent(new CustomEvent('dadini:sincronizado', { detail: { enviadas, pendientes: restantes.length, errores } }));
@@ -129,11 +139,13 @@ if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('dadini:cola', { detail: { count: contarCola() } }));
   });
   window.setTimeout(() => {
-    if (contarCola()) reenviarCola();
+    // No reenviar antes del login: antes se usaba el token viejo, llegaba 401
+    // y la cola se descartaba sin avisar.
+    if (getToken() && contarCola()) reenviarCola();
   }, 1500);
 }
 
-async function request(path, { method = 'GET', body, raw = false } = {}) {
+async function request(path, { method = 'GET', body, raw = false, signal } = {}) {
   const headers = {};
   const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -152,6 +164,7 @@ async function request(path, { method = 'GET', body, raw = false } = {}) {
       method,
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal,
     });
   } catch (error) {
     if (puedeEncolar(path, method)) {
@@ -159,6 +172,11 @@ async function request(path, { method = 'GET', body, raw = false } = {}) {
       throw new Error('Sin conexión: el cambio quedó guardado y se enviará automáticamente al volver la red.');
     }
     throw new Error('No se pudo conectar con el servidor. Verifica que la API esté encendida.');
+  }
+  // Render puede responder 503 mientras despierta: equivale a estar sin red.
+  if (response.status >= 503 && puedeEncolar(path, method)) {
+    encolar(path, { method, body });
+    throw new Error('El servidor está despertando. El cambio quedó guardado y se enviará automáticamente.');
   }
   if (response.status === 401) {
     setToken(null);
@@ -181,7 +199,7 @@ async function request(path, { method = 'GET', body, raw = false } = {}) {
 
 export const api = {
   get: (path) => request(path),
-  post: (path, body) => request(path, { method: 'POST', body }),
+  post: (path, body, options = {}) => request(path, { method: 'POST', body, ...options }),
   put: (path, body) => request(path, { method: 'PUT', body }),
   patch: (path, body) => request(path, { method: 'PATCH', body }),
   del: (path) => request(path, { method: 'DELETE' }),

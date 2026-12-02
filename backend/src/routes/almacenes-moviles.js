@@ -81,7 +81,9 @@ function cargarLineas(db, almacen, lineas, almacenOrigenId, req) {
 router.post('/', allow('admin', 'almacen', 'ventas'), (req, res) => {
   const db = load();
   const { vendedor_id, vehiculo_id, nombre, lineas, almacen_origen_id, notas } = req.body || {};
-  const vendedor = db.usuarios.find((u) => u.id === Number(vendedor_id) && ['ventas', 'preventista'].includes(u.rol));
+  // El almacén móvil es de la venta directa (vendedor_camion). La preventa
+  // toma pedidos y NO debe consumir stock del camión.
+  const vendedor = db.usuarios.find((u) => u.id === Number(vendedor_id) && ['ventas', 'vendedor_camion'].includes(u.rol));
   if (!vendedor) return res.status(400).json({ error: 'Selecciona un vendedor válido.' });
   const almacen = {
     id: nextId(db.almacenes_moviles),

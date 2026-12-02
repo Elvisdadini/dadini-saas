@@ -1,32 +1,45 @@
 ﻿# ============================================================
-# Compila y firma el APK Android de CochaMarket (WebView nativo).
+# Compila y firma el APK Android de DADINI SaaS (WebView nativo).
 #
 # Requisitos:
 #   - Android SDK (build-tools 35.x y platform android-35)
 #   - JDK 17+ (se usa el JBR de Android Studio si existe)
+#   - DADINI_APK_PASSWORD con la contraseña del keystore de release
 #
 # Uso:
-#   powershell -ExecutionPolicy Bypass -File .\scripts\build-apk.ps1
+#   powershell -ExecutionPolicy Bypass -File .\build-dadini-apk.ps1
 #
 # Salida por defecto:
-#   frontend-web/public/descargas/cochamarket.apk
+#   backend/assets/apk/DADINI-SaaS-<VersionName>.apk
 # ============================================================
 param(
   [string]$OutputPath = '',
-  [string]$VersionName = '21.0.7',
-  [int]$VersionCode = 8
+  [string]$VersionName = '21.0.8',
+  [int]$VersionCode = 9,
+  [switch]$PermitirNuevoKeystore
 )
 
 $ErrorActionPreference = 'Stop'
 
 $project = Resolve-Path (Join-Path $PSScriptRoot 'dadini-app')
+$manifestPath = Join-Path $project 'AndroidManifest.xml'
+$manifestTexto = Get-Content $manifestPath -Raw
+# Una sola fuente de verdad: si el manifest y el parámetro divergen, el
+# nombre del APK y el User-Agent dejan de coincidir y la detectan móvil falla.
+if ($manifestTexto -notmatch "android:versionName=`"$VersionName`"") {
+  throw "El AndroidManifest declara otra versión. Actualiza VersionName y el manifest juntos."
+}
+$mainJava = Join-Path $project 'src\bo\dadini\saas\app\MainActivity.java'
+if ((Get-Content $mainJava -Raw) -notmatch "DadiniSaasApp/$VersionName") {
+  throw "El User-Agent de MainActivity no coincide con la versión del APK."
+}
 $buildDir = Join-Path $project '.build'
 $compiledDir = Join-Path $buildDir 'compiled'
 $classesDir = Join-Path $buildDir 'classes'
 $dexDir = Join-Path $buildDir 'dex'
 
 if (-not $OutputPath) {
-  $OutputPath = Join-Path $PSScriptRoot '..\backend\assets\apk\DADINI-SaaS-21.0.7.apk'
+  $OutputPath = Join-Path $PSScriptRoot "..\backend\assets\apk\DADINI-SaaS-$VersionName.apk"
 }
 $OutputPath = [System.IO.Path]::GetFullPath($OutputPath)
 
@@ -166,6 +179,16 @@ if (-not $pass) {
 }
 
 if (-not (Test-Path $keystore)) {
+  # NUNCA generar un keystore nuevo de forma silenciosa: los usuarios con la
+  # APK anterior recibirían INSTALL_FAILED_UPDATE_INCOMPATIBLE. Si se perdió,
+  # restaurar el original desde backup o pasar -PermitirNuevoKeystore.
+  if (-not $PermitirNuevoKeystore) {
+    throw "No existe el keystore de release en $keystore. Restaura el original desde backup; generar uno nuevo rompería las actualizaciones."
+  }
+  if (-not $env:DADINI_APK_PASSWORD_NUEVA) {
+    throw "Para crear un keystore nuevo define DADINI_APK_PASSWORD_NUEVA y confirma explícitamente el cambio de firma."
+  }
+  $pass = $env:DADINI_APK_PASSWORD_NUEVA
   & $keytool -genkeypair -v `
     -keystore $keystore `
     -alias dadini `

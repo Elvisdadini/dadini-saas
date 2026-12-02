@@ -23,6 +23,9 @@ router.post('/leer/:id', (req, res) => {
   const db = load();
   const nota = (db.notificaciones || []).find((n) => n.id === Number(req.params.id));
   if (!nota) return res.status(404).json({ error: 'Notificación no encontrada.' });
+  if (nota.usuario_id && Number(nota.usuario_id) !== Number(req.user.id)) {
+    return res.status(403).json({ error: 'Esta notificación no es tuya.' });
+  }
   nota.leida = true;
   save();
   return res.json({ ok: true });

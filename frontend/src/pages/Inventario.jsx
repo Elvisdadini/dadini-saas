@@ -90,7 +90,14 @@ export default function Inventario() {
     } finally { setLoading(false); }
   };
 
-  useEffect(() => { cargar(); /* eslint-disable-next-line */ }, [search, categoria, bajo, estadoProducto, tab, movTipo]);
+  useEffect(() => {
+    // Antes cada tecla lanzaba 4 GET. Con debounce solo se pide al terminar
+    // de escribir (los cambios de pestaña/filtro siguen siendo inmediatos).
+    const espera = search ? 250 : 0;
+    const temporizador = window.setTimeout(() => { cargar(); }, espera);
+    return () => window.clearTimeout(temporizador);
+    /* eslint-disable-next-line */
+  }, [search, categoria, bajo, estadoProducto, tab, movTipo]);
 
   const abrirProducto = (p = null) => {
     setEditing(p);

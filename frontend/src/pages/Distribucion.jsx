@@ -6,12 +6,13 @@ import {
 } from 'lucide-react';
 import { api } from '../api';
 import { useAuth } from '../auth';
+import { hoyLocal } from '../fechas';
 import Mapa from '../components/Mapa';
 import {
   Badge, EmptyState, Estado, Fecha, Modal, Money, PageHeader, SkeletonRows, StatCard, Tabs, useToast,
 } from '../ui';
 
-const RUTA_VACIA = { fecha: new Date().toISOString().slice(0, 10), repartidor_id: '', vehiculo_id: '', notas: '', pedidos_ids: [] };
+const RUTA_VACIA = { fecha: hoyLocal(), repartidor_id: '', vehiculo_id: '', notas: '', pedidos_ids: [] };
 const REP_VACIO = { nombre: '', telefono: '', licencia: '', zona: '', emoji: '🛵', activo: true };
 const VEH_VACIO = { placa: '', marca: '', modelo: '', tipo: 'Camión ligero', capacidad: '', estado: 'operativo', km: 0, activo: true };
 
@@ -111,7 +112,7 @@ export default function Distribucion() {
     setForm((f) => ({ ...f, pedidos_ids: f.pedidos_ids.includes(id) ? f.pedidos_ids.filter((x) => x !== id) : [...f.pedidos_ids, id] }));
   };
 
-  const rutasHoy = rutas.filter((r) => r.fecha === new Date().toISOString().slice(0, 10));
+  const rutasHoy = rutas.filter((r) => r.fecha === hoyLocal());
   const entregasHoy = rutasHoy.reduce((s, r) => s + r.entregadas, 0);
   const paradasHoy = rutasHoy.reduce((s, r) => s + r.total_paradas, 0);
 

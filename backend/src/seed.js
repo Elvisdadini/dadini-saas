@@ -35,7 +35,7 @@ function buildSeed() {
 
   const usuarios = [
     { id: 1, nombre: 'Valeria Sejas', email: 'admin@dadini.bo', rol: 'admin', cargo: 'Gerente general', telefono: '67451234', activo: true, password: passwordHash },
-    { id: 2, nombre: 'María Quispe', email: 'ventas@dadini.bo', rol: 'preventista', cargo: 'Preventista R1', telefono: '71234567', repartidor_id: 1, vehiculo_id: 2, ruta_venta: 'R1', zona_venta: 'Centro', categoria_cliente_id: 1, es_venta_directa: true, almacen_movil_id: 1, dias_visita: [1, 2, 3, 4, 5], activo: true, password: passwordHash },
+    { id: 2, nombre: 'María Quispe', email: 'ventas@dadini.bo', rol: 'preventista', cargo: 'Preventista R1', telefono: '71234567', repartidor_id: 1, vehiculo_id: 2, ruta_venta: 'R1', zona_venta: 'Centro', categoria_cliente_id: 1, es_venta_directa: false, almacen_movil_id: null, dias_visita: [1, 2, 3, 4, 5], activo: true, password: passwordHash },
     { id: 3, nombre: 'Jorge Villarroel', email: 'almacen@dadini.bo', rol: 'almacen', cargo: 'Jefe de almacén', telefono: '72345678', activo: true, password: passwordHash },
     { id: 4, nombre: 'Luis Mamani', email: 'rutas@dadini.bo', rol: 'distribucion', cargo: 'Repartidor R1', telefono: '73456789', repartidor_id: 1, vehiculo_id: 2, activo: true, password: passwordHash },
     { id: 5, nombre: 'Carla Torres', email: 'cobranzas@dadini.bo', rol: 'cobranzas', cargo: 'Analista de cobranzas', telefono: '74567890', activo: true, password: passwordHash },
@@ -528,8 +528,8 @@ function buildSeed() {
     {
       id: 1,
       codigo: 'AMOV-0001',
-      nombre: 'Camión venta directa · María',
-      vendedor_id: 2,
+      nombre: 'Camión venta directa · Sergio',
+      vendedor_id: 8,
       vehiculo_id: 2,
       ruta_venta: 'R1',
       zona: 'Centro',

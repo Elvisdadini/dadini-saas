@@ -70,6 +70,21 @@ const PLANTILLAS = [
     ],
   },
   {
+    id: 'mostrador', nombre: 'Vendedor de mostrador (post-venta)', rol: 'ventas', color: 'blue',
+    descripcion: 'Atiende en tienda: vende, cobra sus créditos al día y registra cambios. No entrega rutas ni cobra mora.',
+    permisos: [
+      'dashboard',
+      ...expandir('ventas', ['ver', 'crear'], ['ventas.registrar_pedidos', 'ventas.registrar_cobranza']),
+      ...expandir('clientes', ['ver', 'crear', 'editar']),
+      ...expandir('caja', ['ver', 'crear'], ['caja.apertura']),
+      ...expandir('cobranzas', ['ver', 'crear'], ['cobranzas.registrar', 'cobranzas.mis_comprobantes']),
+      'catalogo.ver', 'catalogo.compartir_whatsapp',
+      ...expandir('cambios', ['ver', 'crear']),
+      ...expandir('reportes', ['ver'], ['reportes.consultar_exportar', 'reportes.ver_diarios_ventas', 'reportes.ver_diarios_clientes']),
+      ...PERMISOS_MI_REPORTE,
+    ],
+  },
+  {
     id: 'distribuidor', nombre: 'Distribuidor', rol: 'distribucion', color: 'purple',
     descripcion: 'Recibe rutas y gestiona entregas. No puede borrar pedidos ni cobranzas.',
     permisos: [
@@ -214,12 +229,19 @@ const TECHO_POR_ROL = {
     'catalogo.ver', 'catalogo.compartir_whatsapp', 'notificaciones'],
 };
 
-function permisosUsuario(usuario) {
+function permisosUsuario(usuario, db = null) {
   if (!usuario) return [];
   if (usuario.rol === 'dueno') return [...TODOS];
-  // Un administrador de empresa no recibe los módulos privativos del dueño.
+  // El administrador de una empresa solo recibe los módulos que contrató.
+  // Antes recibía el catálogo completo y veía costos, contabilidad y fiscal
+  // aunque la empresa tuviera activada únicamente la operación.
   if (usuario.rol === 'admin') {
-    return TODOS.filter((c) => c !== 'dueno' && c !== 'sucursales' && !c.startsWith('sucursales.'));
+    const empresasMod = require('./empresas');
+    const real = db || (require('./tenant').dbReal && require('./tenant').dbReal()) || null;
+    const modulos = empresasMod.modulosDe(real, usuario);
+    const permitidos = modulos ? empresasMod.permisosParaModulos(modulos) : null;
+    return TODOS.filter((c) => c !== 'dueno' && !c.startsWith('sucursales.')
+      && (!permitidos || permitidos.includes(c)));
   }
   const guardados = Array.isArray(usuario.permisos) ? usuario.permisos : permisosPorRol(usuario.rol);
   const techo = TECHO_POR_ROL[usuario.rol];
@@ -237,16 +259,14 @@ const LEGACY = {
   configuracion_editar: 'configuracion.editar', venta_nueva: 'ventas.crear',
 };
 
-function tienePermiso(usuario, codigo) {
-  const permisos = permisosUsuario(usuario);
+function tienePermiso(usuario, codigo, db = null) {
+  const permisos = permisosUsuario(usuario, db);
   if (permisos.includes(codigo)) return true;
   if (LEGACY[codigo] && permisos.includes(LEGACY[codigo])) return true;
-  // Compatibilidad: un permiso de módulo antiguo (ej. "ventas") otorga todas
-  // sus funciones detalladas (ventas.ver, ventas.crear, etc.).
-  if (codigo && codigo.includes('.')) {
-    const base = codigo.split('.')[0];
-    if (permisos.includes(base)) return true;
-  }
+  // NOTA: antes un código de módulo ("ventas", "cobranzas", "clientes")
+  // habilitaba TODAS sus subacciones, incluidas "editar" y "eliminar", aunque
+  // la plantilla del puesto no las otorgara. Las plantillas ya declaran
+  // explícitamente cada subfunción, así que el fallback se eliminó.
   return false;
 }
 
@@ -317,6 +337,12 @@ function asegurarEstructura(db) {
       if (!u.permisos.includes('catalogo.compartir_whatsapp')) u.permisos.push('catalogo.compartir_whatsapp');
       cambio = true;
     }
+    // El puesto de post-venta/mostrador antes no tenía plantilla y sus
+    // usuarios solo conservaban "dashboard": no podían vender. Se migra
+    // solo si no tiene ninguna subfunción de ventas (respeta personalizaciones).
+    if (u.rol === 'ventas' && !u.permisos.some((c) => c.startsWith('ventas.'))) {
+      nuevos.push(...permisosPorRol('ventas'));
+    }
     if (u.rol === 'supervisor') nuevos.push('datos.ver_todos');
     const faltan = nuevos.filter((c) => !u.permisos.includes(c));
     if (faltan.length) { u.permisos = [...u.permisos, ...faltan]; cambio = true; }
@@ -337,5 +363,5 @@ function asegurarEstructura(db) {
 
 module.exports = {
   MODULOS, ACCIONES, TODOS, PLANTILLAS, CATALOGO, CRUD, CODIGOS_DETALLADOS, expandir, TECHO_POR_ROL,
-  permisosPorRol, permisosPorPlantilla, normalizarPermisos, permisosUsuario, tienePermiso, asegurarEstructura,
+  permisosPorRol, permisosPorPlantilla, normalizarPermisos, permisosUsuario, tienePermiso, techoDe: (rol) => TECHO_POR_ROL[rol] || null, asegurarEstructura,
 };

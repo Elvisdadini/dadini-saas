@@ -49,6 +49,7 @@ export const PERMISOS = {
   rentabilidad: ['admin', 'dueno', 'supervisor'],
   cobranzas: ['admin', 'ventas', 'preventista', 'cobranzas'],
   inventario: ['admin', 'almacen'],
+  devoluciones: ['admin', 'almacen', 'distribucion', 'vendedor_camion', 'ventas', 'supervisor'],
   catalogo: ['admin', 'dueno', 'almacen', 'supervisor', 'ventas', 'preventista', 'vendedor_camion', 'cobranzas', 'distribucion'],
   distribucion: ['admin', 'distribucion', 'ventas', 'preventista'],
   cambios: ['admin', 'dueno', 'supervisor', 'ventas', 'preventista', 'vendedor_camion', 'distribucion'],
@@ -59,7 +60,7 @@ export const PERMISOS = {
   visitas: ['admin', 'dueno', 'supervisor', 'ventas', 'preventista', 'distribucion'],
   kardex: ['admin', 'dueno', 'almacen', 'supervisor'],
   fiscal: ['admin', 'dueno', 'supervisor', 'ventas', 'cobranzas'],
-  sucursales: ['admin', 'dueno'],
+  sucursales: ['dueno'],
   integraciones: ['admin', 'dueno'],
   importacion: ['admin', 'dueno', 'almacen', 'supervisor'],
   notificaciones: ['admin', 'dueno', 'supervisor', 'ventas', 'preventista', 'cobranzas', 'distribucion'],
@@ -119,6 +120,9 @@ export function AuthProvider({ children }) {
     setDesafio2fa(null);
     localStorage.removeItem('dadini_sucursal');
     setSucursales([]);
+    if (navigator.serviceWorker?.controller) {
+      navigator.serviceWorker.controller.postMessage({ tipo: 'LIMPIAR_API' });
+    }
   }, []);
 
   const aplicarSesion = useCallback((data) => {

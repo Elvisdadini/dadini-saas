@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Download, RefreshCcw, TrendingDown, TrendingUp, Wallet } from 'lucide-react';
 import { api, downloadCSV } from '../api';
+import { fechaLocalMas, hoyLocal } from '../fechas';
 import { AreaChart, Bars, Donut } from '../charts';
 import { Badge, Money, PageHeader, SkeletonRows, StatCard, useToast } from '../ui';
 
-const hoy = () => new Date().toISOString().slice(0, 10);
-const hace30 = () => new Date(Date.now() - 29 * 86400000).toISOString().slice(0, 10);
+const hoy = hoyLocal;
+const hace30 = () => fechaLocalMas(-29);
 
 export default function Rentabilidad() {
   const toast = useToast();

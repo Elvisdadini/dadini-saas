@@ -35,13 +35,14 @@ function respuestaLogin(db, req, user) {
     user: {
       id: user.id, nombre: user.nombre, email: user.email, usuario: user.usuario || null,
       rol: user.rol, cargo: user.cargo, telefono: user.telefono, whatsapp: user.whatsapp || null,
-      tiene_pin: Boolean(user.pin), permisos: require('../permisos').permisosUsuario(user),
+      tiene_pin: Boolean(user.pin), permisos: require('../permisos').permisosUsuario(user, db),
       repartidor_id: user.repartidor_id || null, vehiculo_id: user.vehiculo_id || null,
       ruta_venta: user.ruta_venta || null, zona_venta: user.zona_venta || null,
       dias_visita: user.dias_visita || [], distribuidor_id: user.repartidor_id || null,
       dos_factor: Boolean(user.totp?.activo),
       sucursal_id: Number(user.sucursal_id || 1),
-      sucursales: (db.sucursales || []).filter((s) => s.activa !== false).map((s) => ({ id: s.id, nombre: s.nombre, codigo: s.codigo })),
+      sucursales: require('../empresas').sucursalesVisibles(db, user)
+        .filter((s) => s.activa !== false).map((s) => ({ id: s.id, nombre: s.nombre, codigo: s.codigo })),
     },
     empresa: db.configuracion.empresa,
     plan: db.configuracion.plan,

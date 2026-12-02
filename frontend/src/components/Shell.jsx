@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { api, contarCola, reenviarCola } from '../api';
 import { useAuth, puede, ROL_LABEL } from '../auth';
+import { esApk } from '../imagen';
 import { Avatar, Badge, Modal, useToast } from '../ui';
 import BrandStyle from './BrandStyle';
 import AsistenteIA from './AsistenteIA';
@@ -55,7 +56,7 @@ const NAV = [
     { to: '/inventario/preparado', label: 'Preparado de carga', icon: PackageCheck, key: 'inventario' },
     { to: '/inventario/promociones', label: 'Promociones', icon: BadgePercent, key: 'inventario' },
     { to: '/inventario/almacenes-moviles', label: 'Almacenes móviles', icon: Truck, key: 'inventario' },
-    { to: '/inventario/devoluciones', label: 'Devoluciones', icon: Undo2, key: 'inventario' },
+    { to: '/inventario/devoluciones', label: 'Devoluciones', icon: Undo2, key: 'devoluciones' },
   ] },
   { group: 'Análisis', items: [
     { to: '/mi-reporte', label: 'Mi reporte', icon: ClipboardList, key: 'mi_reporte', roles: ['ventas', 'preventista', 'vendedor_camion', 'distribucion', 'cobranzas'] },
@@ -67,7 +68,7 @@ const NAV = [
     group: 'Contabilidad',
     items: [
       { to: '/contabilidad', label: 'Contabilidad', icon: Receipt, key: 'contabilidad' },
-      { to: '/caja', label: 'Caja y arqueo', icon: Wallet, key: 'caja', roles: ['contador', 'admin', 'dueno'] },
+      { to: '/caja', label: 'Caja y arqueo', icon: Wallet, key: 'caja', roles: ['contador', 'admin', 'dueno', 'supervisor', 'ventas', 'cobranzas'] },
     ],
   },
   {
@@ -87,7 +88,7 @@ const NAV = [
 // Usa exactamente el mismo NAV y la misma función puede(): ningún módulo
 // aparece si el administrador no lo autorizó. Los datos siguen viniendo de la
 // API, que filtra por sucursal/empresa, así una empresa nunca ve otra.
-function MovilHub({ children, user, navegar, cerrarSesion, notificaciones, abrirNotificacion, marcarLeidas, miEmpresa, sucursales, sucursalId, cambiarSucursal, pendientes, rutasActivas, vencidas, rutaActual, abrirMenu, setAbrirMenu, ventasPeriodo, enLinea, colaPendiente, sincronizando, reenviarCola }) {
+function MovilHub({ children, user, navegar, cerrarSesion, notificaciones, abrirNotificacion, marcarLeidas, miEmpresa, sucursales, sucursalId, cambiarSucursal, pendientes, rutasActivas, vencidas, rutaActual, abrirMenu, setAbrirMenu, ventasPeriodo, enLinea, colaPendiente, sincronizando, reenviarCola, apk, hayApkNueva }) {
   const [busqueda, setBusqueda] = useState('');
   const [notifAbierta, setNotifAbierta] = useState(false);
   const [perfilAbierto, setPerfilAbierto] = useState(false);
@@ -134,6 +135,11 @@ function MovilHub({ children, user, navegar, cerrarSesion, notificaciones, abrir
           {enLinea && colaPendiente > 0 && !sincronizando && <button className="btn btn-sm" onClick={() => reenviarCola()}>Reenviar ahora</button>}
         </div>
       )}
+      {hayApkNueva && apk?.url && (
+        <div className="notice notice-info" style={{ margin: '8px 12px 0' }}>
+          App nueva: versión {apk.version}. <a href={apk.url}>Actualizar APK</a>
+        </div>
+      )}
       <header className="movil-header">
         <div className="movil-header-row">
           <button className="movil-brand" onClick={() => navegar('/')}>
@@ -158,15 +164,15 @@ function MovilHub({ children, user, navegar, cerrarSesion, notificaciones, abrir
       {esInicio && !busqueda.trim() && !abrirMenu && (
         <section className="movil-resumen">
           <button onClick={() => navegar('/ventas')}><span>Ventas del período</span><strong>Bs {Number(ventasPeriodo || 0).toFixed(2)}</strong></button>
-          <button onClick={() => navegar('/administracion')}><span>Usuarios</span><strong>{miEmpresa?.usuarios?.total ?? 0}{miEmpresa?.usuarios?.limites?.usuarios ? `/${miEmpresa.usuarios.limites.usuarios}` : ''}</strong></button>
-          <button onClick={() => navegar('/administracion/sucursales')}><span>Vigencia</span><strong>{miEmpresa?.dias_restantes != null ? `${miEmpresa.dias_restantes} días` : 'Sin límite'}</strong></button>
+          {puede(user, 'administracion') && <button onClick={() => navegar('/administracion')}><span>Usuarios</span><strong>{miEmpresa?.usuarios?.total ?? 0}{miEmpresa?.usuarios?.limites?.usuarios ? `/${miEmpresa.usuarios.limites.usuarios}` : ''}</strong></button>}
+          {puede(user, 'sucursales') && <button onClick={() => navegar('/administracion/sucursales')}><span>Vigencia</span><strong>{miEmpresa?.dias_restantes != null ? `${miEmpresa.dias_restantes} días` : 'Sin límite'}</strong></button>}
         </section>
       )}
 
       <main className="movil-main">
         {esInicio && !busqueda.trim() && !abrirMenu && (
           <>
-            <div className="movil-section-head"><h2>Tus funciones</h2><button onClick={() => setAbrirMenu(true)}>Ver todas <ArrowUpRight size={13} /></button></div>
+            <div className="movil-section-head"><h2>Tus funciones</h2><button onClick={() => { setAbrirMenu(false); document.querySelector('.movil-search input')?.focus(); }}>Buscar función <Search size={13} /></button></div>
             {grupos.map((grupo) => (
               <section key={grupo.group} className="movil-grupo">
                 <h3>{grupo.group}</h3>
@@ -186,8 +192,8 @@ function MovilHub({ children, user, navegar, cerrarSesion, notificaciones, abrir
 
       <nav className="movil-bottom">
         <button className={esInicio && !abrirMenu ? 'active' : ''} onClick={() => { navegar('/'); setAbrirMenu(false); }}><LayoutDashboard size={19} /><span>Inicio</span></button>
-        {puede(user, 'venta_nueva') && <button className={rutaActual === '/ventas/nueva' ? 'active' : ''} onClick={() => navegar('/ventas/nueva')}><ShoppingCart size={19} /><span>Vender</span></button>}
-        {puede(user, 'mi_reporte') && <button className={rutaActual === '/mi-reporte' ? 'active' : ''} onClick={() => navegar('/mi-reporte')}><BarChart3 size={19} /><span>Mi reporte</span></button>}
+        {puede(user, 'venta_nueva') && <button className={rutaActual === '/ventas/nueva' ? 'active' : ''} onClick={() => { navegar('/ventas/nueva'); setAbrirMenu(false); setBusqueda(''); }}><ShoppingCart size={19} /><span>Vender</span></button>}
+        {puede(user, 'mi_reporte') && <button className={rutaActual === '/mi-reporte' ? 'active' : ''} onClick={() => { navegar('/mi-reporte'); setAbrirMenu(false); setBusqueda(''); }}><BarChart3 size={19} /><span>Mi reporte</span></button>}
         <button className={abrirMenu ? 'active' : ''} onClick={() => setAbrirMenu((v) => !v)}><Menu size={19} /><span>Funciones</span></button>
       </nav>
 
@@ -298,7 +304,7 @@ const PAGE_TITLES = {
 let cacheResumen = { id: null, en: 0, data: null };
 
 export default function Shell({ children }) {
-  const { user, plan, branding, refresh, logout, sucursales, sucursalId, cambiarSucursal } = useAuth();
+  const { user, plan, branding, apk, refresh, logout, sucursales, sucursalId, cambiarSucursal } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
   const location = useLocation();
@@ -312,6 +318,7 @@ export default function Shell({ children }) {
   const [sincronizando, setSincronizando] = useState(null);
   const [notifOpen, setNotifOpen] = useState(false);
   const [abrirMenu, setAbrirMenu] = useState(false);
+  const [hayApkNueva, setHayApkNueva] = useState(false);
   const esMovilAhora = () => typeof window !== 'undefined' && (
     !new URLSearchParams(window.location.search).has('escritorio')
     && (/DadiniSaasApp|Android|iPhone|iPad/i.test(navigator.userAgent)
@@ -335,6 +342,12 @@ export default function Shell({ children }) {
   }, [location.pathname]);
 
   useEffect(() => {
+    // La APK es WebView: avisar cuando el servidor publica una versión mayor.
+    const versionActual = '21.0.8';
+    setHayApkNueva(Boolean(esApk() && apk?.version && apk.version !== versionActual));
+  }, [apk?.version]);
+
+  useEffect(() => {
     document.documentElement.dataset.theme = tema;
     localStorage.setItem('dadini_tema', tema);
     window.dispatchEvent(new CustomEvent('dadini:tema'));
@@ -349,6 +362,9 @@ export default function Shell({ children }) {
     const terminado = (e) => {
       setSincronizando(null);
       setColaPendiente(e.detail?.pendientes ?? contarCola());
+      if (e.detail?.errores?.length) {
+        toast(`${e.detail.errores.length} cambio(s) no se pudieron enviar: ${e.detail.errores[0].error}`, 'error');
+      }
       if (e.detail?.enviadas) {
         toast(`${e.detail.enviadas} cambio(s) enviados correctamente`);
         cacheResumen = { id: null, en: 0, data: null };
@@ -516,6 +532,8 @@ export default function Shell({ children }) {
         colaPendiente={colaPendiente}
         sincronizando={sincronizando}
         reenviarCola={reenviarCola}
+        apk={apk}
+        hayApkNueva={hayApkNueva}
       />
     );
   }
@@ -529,6 +547,11 @@ export default function Shell({ children }) {
   return (
     <div className="app">
       <BrandStyle />
+      {hayApkNueva && apk?.url && (
+        <div className="notice notice-info" style={{ margin: '10px 18px 0' }}>
+          Hay una versión nueva de la app ({apk.version}). <a href={apk.url}>Descargar e instalar</a>
+        </div>
+      )}
       {(!enLinea || colaPendiente > 0 || sincronizando) && (
         <div className={`banner-conexion ${enLinea ? 'sync' : 'off'}`}>
           {enLinea ? <CloudUpload size={15} /> : <WifiOff size={15} />}

@@ -1,7 +1,8 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { useAuth, puede } from './auth';
+import { useToast } from './ui';
 import Shell from './components/Shell';
 import LoginPage from './pages/Login';
 
@@ -70,13 +71,20 @@ function RequireAuth() {
   const { user, loading } = useAuth();
   const location = useLocation();
   if (loading) return <Splash />;
-  if (!user) return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+  if (!user) return <Navigate to="/login" state={{ from: location.pathname + location.search }} replace />;
   return <Outlet />;
 }
 
 function Guard({ module, children }) {
   const { user } = useAuth();
-  if (!puede(user, module)) return <Navigate to="/" replace />;
+  const toast = useToast();
+  const permitido = puede(user, module);
+  // Avisar antes de redirigir: antes el botón parecía no funcionar y el usuario
+  // volvía al inicio sin saber por qué.
+  useEffect(() => {
+    if (!permitido) toast('No tienes acceso a este módulo. Solicita el permiso a administración.', 'error');
+  }, [permitido, module, toast]);
+  if (!permitido) return <Navigate to="/" replace />;
   return children;
 }
 
@@ -104,8 +112,8 @@ export default function App() {
             <Route path="crm" element={<Guard module="clientes"><CRM /></Guard>} />
             <Route path="clientes/categorias" element={<Guard module="clientes"><CategoriasClientes /></Guard>} />
             <Route path="cobranzas" element={<Guard module="cobranzas"><Cobranzas /></Guard>} />
-            <Route path="caja" element={<Guard module="cobranzas"><Caja /></Guard>} />
-            <Route path="facturacion" element={<Guard module="configuracion"><Facturacion /></Guard>} />
+            <Route path="caja" element={<Guard module="caja"><Caja /></Guard>} />
+            <Route path="facturacion" element={<Guard module="administracion"><Facturacion /></Guard>} />
             <Route path="inventario" element={<Guard module="inventario"><Inventario /></Guard>} />
             <Route path="inventario/kardex" element={<Guard module="inventario"><Kardex /></Guard>} />
             <Route path="inventario/precios" element={<Guard module="inventario"><ActualizarPrecios /></Guard>} />
@@ -113,7 +121,7 @@ export default function App() {
             <Route path="inventario/conteo" element={<Guard module="inventario"><ConteoInventario /></Guard>} />
             <Route path="inventario/promociones" element={<Guard module="inventario"><Promociones /></Guard>} />
             <Route path="inventario/almacenes-moviles" element={<Guard module="inventario"><AlmacenesMoviles /></Guard>} />
-            <Route path="inventario/devoluciones" element={<Guard module="inventario"><Devoluciones /></Guard>} />
+            <Route path="inventario/devoluciones" element={<Guard module="devoluciones"><Devoluciones /></Guard>} />
             <Route path="distribucion" element={<Guard module="distribucion"><Distribucion /></Guard>} />
             <Route path="distribucion/programados" element={<Guard module="distribucion"><PedidosProgramados /></Guard>} />
             <Route path="distribucion/:id" element={<Guard module="distribucion"><RutaDetalle /></Guard>} />

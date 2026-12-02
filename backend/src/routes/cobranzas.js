@@ -1,15 +1,15 @@
 const express = require('express');
 const { load } = require('../db');
-const { authRequired } = require('../auth');
+const { authRequired, allow } = require('../auth');
 const { pedidoResumen, rangoFechas, sincronizarCobros } = require('../services');
 const { save } = require('../db');
-const { round2, daysBetween } = require('../utils');
+const { round2, daysBetween, paginar } = require('../utils');
 
 const router = express.Router();
 router.use(authRequired);
 
 // Un GET ya no muta: el job periódico mantiene los responsables y bloqueos.
-router.post('/sincronizar', (req, res) => {
+router.post('/sincronizar', allow('admin', 'dueno'), (req, res) => {
   const db = load();
   const resultado = sincronizarCobros(db);
   return res.json({ ok: true, ...resultado });
@@ -64,10 +64,13 @@ router.get('/', (req, res) => {
       return { ...p, cliente_nombre: cliente?.nombre || '—', pedido_codigo: pedido?.codigo || '—', usuario_nombre: usuario?.nombre || 'Sistema' };
     });
 
+  const paginaPedidos = paginar(req, pedidos);
+  const paginaClientes = paginar(req, clientes);
   return res.json({
-    pedidos,
+    pedidos: paginaPedidos.filas,
+    clientes: paginaClientes.filas,
+    pagina: { pedidos: paginaPedidos.meta, clientes: paginaClientes.meta },
     buckets,
-    clientes,
     pagos,
     resumen: {
       total: round2(pedidos.reduce((s, p) => s + (p.total_a_cobrar || p.saldo), 0)),

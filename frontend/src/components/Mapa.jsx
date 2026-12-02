@@ -101,9 +101,16 @@ export default function Mapa({ puntos = [], linea = false, altura = 320, centro,
   // Firma estable: aunque el padre pase un array nuevo en cada render, los
   // efectos solo se ejecutan cuando cambian las coordenadas.
   const firma = (puntos || []).map((p) => `${p?.latitud},${p?.longitud}`).join('|');
+  // La firma anterior solo miraba coordenadas: cobrar una factura ya pagada
+  // desde el popup era posible porque el estado y las acciones quedaban
+  // congelados. Ahora cada actualización de datos refresca marcadores.
+  const firmaDatos = (puntos || []).map((p) => [
+    p?.id, p?.estado, p?.resultado, p?.estado_pago, p?.nombre, p?.cliente_nombre,
+    p?.descripcion, p?.direccion, (p?.acciones || []).map((a) => a?.label).join(','),
+  ].join('~')).join('|');
   const validos = useMemo(() => (puntos || [])
     .filter((p) => esCoordenaValida(p?.latitud, p?.longitud))
-    .map((p) => ({ ...p, latitud: Number(p.latitud), longitud: Number(p.longitud), _icon: icono(p) })), [firma]);
+    .map((p) => ({ ...p, latitud: Number(p.latitud), longitud: Number(p.longitud), _icon: icono(p) })), [firma, firmaDatos]);
 
   // Leaflet requiere [lat, lng]; nunca un objeto {latitud, longitud}.
   const posicionCentro = useMemo(() => {

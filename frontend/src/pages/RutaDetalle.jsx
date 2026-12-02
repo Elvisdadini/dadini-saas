@@ -67,7 +67,10 @@ export default function RutaDetalle() {
     cargar();
     cargarVisitas();
     cargarTracking();
-    const timer = window.setInterval(() => { cargarVisitas(); cargar(); cargarTracking(); }, 15000);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      cargarVisitas(); cargar(); cargarTracking();
+    }, 60000);
     return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);

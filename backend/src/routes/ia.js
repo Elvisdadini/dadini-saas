@@ -24,7 +24,7 @@ router.get('/estado', (req, res) => {
 });
 
 router.get('/alertas', (req, res) => {
-  res.json(ai.alertas());
+  res.json(ai.alertas(req));
 });
 
 router.post('/sugerencias', limiteIA, async (req, res) => {

@@ -6,6 +6,8 @@ const { pedidoResumen } = require('../services');
 const { distanciaKm, distanciaAcumulada, centroYDistanza, esCoordenaValida } = require('../geo');
 const { subirFoto } = require('../fotos');
 const { requireActividad } = require('../actividades');
+const { porId } = require('../indexes');
+const { paginar } = require('../utils');
 
 async function subirComprobante(datos, prefijo) {
   if (typeof datos === 'string' && datos.startsWith('data:image/')) {
@@ -17,21 +19,35 @@ async function subirComprobante(datos, prefijo) {
 const router = express.Router();
 router.use(authRequired);
 
-function rutaResumen(db, ruta) {
-  const repartidor = db.repartidores.find((r) => r.id === ruta.repartidor_id);
-  const vehiculo = db.vehiculos.find((v) => v.id === ruta.vehiculo_id);
+// Una ruta pertenece a quien la creó (preventista) o al repartidor asignado.
+// Dueño, administración y supervisión pueden operar sobre cualquier ruta.
+function rutaPropia(req, ruta) {
+  if (['admin', 'dueno', 'supervisor'].includes(req.user.rol)) return true;
+  if (req.user.rol === 'distribucion') {
+    return Number(ruta.repartidor_id || 0) === Number(req.user.repartidor_id || req.user.distribuidor_id || 0);
+  }
+  return Number(ruta.usuario_id || ruta.creado_por || 0) === Number(req.user.id || 0);
+}
+
+function rutaResumen(db, ruta, indices) {
+  const idx = indices || {
+    pedidos: porId(db.pedidos), clientes: porId(db.clientes),
+    repartidores: porId(db.repartidores), vehiculos: porId(db.vehiculos),
+  };
+  const repartidor = idx.repartidores.get(Number(ruta.repartidor_id));
+  const vehiculo = idx.vehiculos.get(Number(ruta.vehiculo_id));
   const entregadas = ruta.paradas.filter((p) => p.estado === 'entregada').length;
   const fallidas = ruta.paradas.filter((p) => p.estado === 'fallida').length;
   const total = ruta.paradas.reduce((sum, parada) => {
-    const pedido = db.pedidos.find((p) => p.id === parada.pedido_id);
+    const pedido = idx.pedidos.get(Number(parada.pedido_id));
     return sum + (pedido?.total || 0);
   }, 0);
   const puntos = ruta.paradas
     .slice()
     .sort((a, b) => a.orden - b.orden)
     .map((parada) => {
-      const pedido = db.pedidos.find((p) => p.id === parada.pedido_id);
-      const cliente = db.clientes.find((c) => c.id === pedido?.cliente_id);
+      const pedido = idx.pedidos.get(Number(parada.pedido_id));
+      const cliente = idx.clientes.get(Number(pedido?.cliente_id));
       return {
         pedido_id: parada.pedido_id,
         pedido_codigo: pedido?.codigo || '—',
@@ -193,15 +209,21 @@ router.get('/', (req, res) => {
   const db = load();
   const { fecha, estado, repartidor_id, desde, hasta } = req.query;
   const propias = require('../alcance').filtrar(req, db.rutas, ['repartidor_id', 'usuario_id', 'creado_por']);
-  let rutas = propias.map((r) => rutaResumen(db, r));
+  const indices = {
+    pedidos: porId(db.pedidos), clientes: porId(db.clientes),
+    repartidores: porId(db.repartidores), vehiculos: porId(db.vehiculos),
+  };
+  let rutas = propias.map((r) => rutaResumen(db, r, indices));
   if (fecha) rutas = rutas.filter((r) => r.fecha === fecha);
   if (desde) rutas = rutas.filter((r) => r.fecha >= desde);
   if (hasta) rutas = rutas.filter((r) => r.fecha <= hasta);
   if (estado && estado !== 'todas') rutas = rutas.filter((r) => r.estado === estado);
   if (repartidor_id) rutas = rutas.filter((r) => r.repartidor_id === Number(repartidor_id));
   const hoyISO = new Date().toISOString().slice(0, 10);
+  const pagina = paginar(req, rutas.sort((a, b) => b.fecha.localeCompare(a.fecha) || b.id - a.id));
   return res.json({
-    rutas: rutas.sort((a, b) => b.fecha.localeCompare(a.fecha) || b.id - a.id),
+    rutas: pagina.filas,
+    pagina: pagina.meta,
     resumen: {
       total: propias.length,
       hoy: propias.filter((r) => r.fecha === hoyISO).length,
@@ -277,6 +299,7 @@ router.patch('/:id/estado', requireActividad('supervisar'), allow('distribucion'
   const db = load();
   const ruta = db.rutas.find((r) => r.id === Number(req.params.id));
   if (!ruta) return res.status(404).json({ error: 'Ruta no encontrada.' });
+  if (!rutaPropia(req, ruta)) return res.status(403).json({ error: 'Esta ruta no te corresponde.' });
   const { estado } = req.body || {};
   const transiciones = {
     programada: ['en_camino', 'cancelada'],
@@ -340,10 +363,13 @@ router.delete('/:id/paradas/:pedidoId', allow('distribucion'), (req, res) => {
   return res.json({ ruta: rutaResumen(db, ruta) });
 });
 
-router.patch('/:id/paradas/:pedidoId/entrega', requireActividad('entregar'), allow('distribucion', 'ventas'), async (req, res) => {
+// Solo el distribuidor asignado confirmal la entrega: el vendedor de
+// mostrador puede programar, pero no entregar ni cobrar la ruta de otro.
+router.patch('/:id/paradas/:pedidoId/entrega', requireActividad('entregar'), allow('distribucion'), async (req, res) => {
   const db = load();
   const ruta = db.rutas.find((r) => r.id === Number(req.params.id));
   if (!ruta) return res.status(404).json({ error: 'Ruta no encontrada.' });
+  if (!rutaPropia(req, ruta)) return res.status(403).json({ error: 'Esta ruta no fue asignada a tu reparto.' });
   const parada = ruta.paradas.find((p) => p.pedido_id === Number(req.params.pedidoId));
   if (!parada) return res.status(404).json({ error: 'Parada no encontrada.' });
   const pedido = db.pedidos.find((p) => p.id === parada.pedido_id);
