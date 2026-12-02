@@ -328,7 +328,7 @@ function ExploradorBI({ global, onIrPedido }) {
             <div className="table-wrap"><table className="data-table">
               <thead><tr>{columnas(nivel).map((c) => <th key={c.k} className={c.num ? 'num' : ''}>{c.label}</th>)}<th /></tr></thead>
               <tbody>{filas.map((f, i) => (
-                <tr key={f.vendedor_id ?? f.cliente_id ?? f.producto_id ?? f.pedido_id ?? i} style={{ cursor: 'pointer' }} onClick={() => filaClick(nivel, f, irA, onIrPedido)}>
+                <tr key={f.vendedor_id ?? f.cliente_id ?? f.producto_id ?? f.pedido_id ?? i} style={{ cursor: 'pointer' }} data-clickable role="button" tabIndex={0} onClick={() => filaClick(nivel, f, irA, onIrPedido)}>
 
                   {columnas(nivel).map((c) => <td key={c.k} className={c.num ? 'num' : c.strong ? 'cell-strong' : ''}>
                     {renderCelda(f, c)}

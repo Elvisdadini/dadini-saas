@@ -343,7 +343,7 @@ export default function Shell({ children }) {
 
   useEffect(() => {
     // La APK es WebView: avisar cuando el servidor publica una versión mayor.
-    const versionActual = '21.0.8';
+    const versionActual = '21.0.9';
     setHayApkNueva(Boolean(esApk() && apk?.version && apk.version !== versionActual));
   }, [apk?.version]);
 

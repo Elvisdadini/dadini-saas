@@ -364,7 +364,7 @@ export default function AgendaPreventa() {
                 {clientes.map((c) => {
                   const v = c.ultima_visita;
                   return (
-                    <tr key={c.id} className="clickable" onClick={() => setDetalle(c)}>
+                    <tr key={c.id} className="clickable" data-clickable role="button" tabIndex={0} aria-label={`Ver detalle de ${c.nombre}`} onClick={() => setDetalle(c)}>
                       <td className="cell-strong">{c.nombre}<span className="cell-sub">{c.codigo} · {c.tipo}</span></td>
                       <td>{c.zona}</td>
                       <td>{v ? (

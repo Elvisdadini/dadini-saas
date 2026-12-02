@@ -21,6 +21,7 @@ export default function RutaDetalle() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(null);
+  const [paradaQuitar, setParadaQuitar] = useState(null);
   const [addOpen, setAddOpen] = useState(false);
   const [disponibles, setDisponibles] = useState([]);
   const [nuevo, setNuevo] = useState('');
@@ -411,7 +412,7 @@ export default function RutaDetalle() {
                             <button className="icon-btn" title="Marcar fallida" onClick={() => cambiarParada(parada.pedido_id, 'fallida')}><XCircle size={14} color="var(--red)" /></button>
                           </>
                         )}
-                        <button className="icon-btn" title="Quitar de la ruta" onClick={() => quitarParada(parada.pedido_id)}><Trash2 size={13} /></button>
+                        <button className="icon-btn" title="Quitar de la ruta" onClick={() => setParadaQuitar(parada.pedido_id)}><Trash2 size={13} /></button>
                       </div>
                     )}
                   </div>
@@ -621,6 +622,20 @@ export default function RutaDetalle() {
         title={confirm === 'en_camino' ? 'Iniciar ruta' : confirm === 'completada' ? 'Cerrar ruta' : 'Cancelar ruta'}
         message={confirm === 'en_camino' ? 'Los pedidos asignados pasarán a estado "enviado".' : confirm === 'completada' ? 'Se marcarán como entregados los pedidos confirmados. Las paradas pendientes quedarán abiertas.' : 'Los pedidos volverán a estar disponibles para asignar a otra ruta.'}
         danger={confirm === 'cancelada'}
+        loading={busy}
+      />
+
+      <Confirm
+        open={paradaQuitar !== null}
+        onClose={() => setParadaQuitar(null)}
+        onConfirm={async () => {
+          const pedidoId = paradaQuitar;
+          setParadaQuitar(null);
+          await quitarParada(pedidoId);
+        }}
+        title="Quitar parada de la ruta"
+        message="El pedido volverá a estar disponible para asignarlo a otra ruta."
+        danger
         loading={busy}
       />
     </>

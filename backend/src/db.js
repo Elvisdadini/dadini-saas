@@ -1,6 +1,6 @@
 const path = require('path');
 const store = require('./store');
-const { buildSeed, SEED_VERSION } = require('./seed');
+const { buildSeed } = require('./seed');
 const { asegurarEstructura } = require('./permisos');
 const sync = require('./supabase-sync');
 const { verificarVencimientos } = require('./qr-alertas');
@@ -15,10 +15,15 @@ async function init() {
   const jsonDir = process.env.DADINI_DATA_DIR || path.join(__dirname, '..', 'data');
   await store.init({ jsonDir });
   db = await store.leer();
-  if (!db || db.version !== SEED_VERSION) {
+  if (!db) {
     db = buildSeed();
     await store.guardar(db);
     console.log(`[db] Base inicializada en ${store.base()}`);
+  } else {
+    // Antes: version distinta => reemplazo total por el seed. Ahora: migración
+    // aditiva, los datos operativos se conservan siempre.
+    const mig = require('./migraciones');
+    if (mig.migrar(db)) console.log(`[db] Base migrada a la versión ${mig.VERSION_ACTUAL}`);
   }
   const sucursalesMigradas = tenant.asegurar(db);
   tenant.registrar(db);

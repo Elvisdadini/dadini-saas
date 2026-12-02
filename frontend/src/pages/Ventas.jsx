@@ -131,7 +131,7 @@ export default function Ventas() {
                 </thead>
                 <tbody>
                   {pedidos.map((p) => (
-                    <tr key={p.id} className="clickable" onClick={() => navigate(`/ventas/${p.id}`)}>
+                    <tr key={p.id} className="clickable" data-clickable role="button" tabIndex={0} onClick={() => navigate(`/ventas/${p.id}`)}>
                       <td className="cell-strong">{p.codigo}<span className="cell-sub">{p.items_count} unidades · {p.vendedor_nombre.split(' ')[0]}</span></td>
                       <td>{p.cliente_nombre}<span className="cell-sub">{p.cliente_zona} · {p.cliente_tipo}</span></td>
                       <td className="nowrap"><Fecha value={p.created_at} short /><span className="cell-sub">{new Date(p.created_at).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' })}</span></td>

@@ -218,7 +218,7 @@ export default function PedidosProgramados() {
               <thead><tr><th>Pedido</th><th>Cliente</th><th>Ruta</th><th>Vendedor</th><th>Pago</th><th className="num">Total</th><th>Estado</th><th /></tr></thead>
               <tbody>
                 {pedidos.map((p) => (
-                  <tr key={p.id} className="clickable" onClick={() => setDetalle(p)}>
+                  <tr key={p.id} className="clickable" data-clickable role="button" tabIndex={0} onClick={() => setDetalle(p)}>
                     <td className="cell-strong">{p.codigo}<span className="cell-sub"><Fecha value={p.created_at} short /></span></td>
                     <td>{p.cliente_nombre}<span className="cell-sub">{formatoCoords(p.cliente_latitud, p.cliente_longitud)}</span></td>
                     <td><Badge tone="orange">{p.ruta_venta || '—'}</Badge></td>

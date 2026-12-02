@@ -14,8 +14,8 @@
 # ============================================================
 param(
   [string]$OutputPath = '',
-  [string]$VersionName = '21.0.8',
-  [int]$VersionCode = 9,
+  [string]$VersionName = '21.0.9',
+  [int]$VersionCode = 10,
   [switch]$PermitirNuevoKeystore
 )
 

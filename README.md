@@ -398,7 +398,7 @@ Página **Ventas → Mapa de zonas**: se elige una zona y se pulsa **Dibujar cua
 
 - El backend expone `GET /api/notificaciones/pendientes?desde_id=` y `POST /leer/:id`; el Shell consulta cada minuto, guarda el último id en `localStorage` y llama a `window.DadiniBridge.notificar(...)` cuando la app es la APK.
 - `MainActivity.java` crea el canal `dadini_avisos`, expone el bridge `DadiniBridge` con un `NotificationManager` del framework y whitelistea la URL antes de abrirla. Permiso `POST_NOTIFICATIONS` para Android 13+. **Sin FCM ni dependencias nuevas**: funciona con la app abierta/en segundo plano; el push con la app cerrada exigiría migrar el build a Gradle + FCM.
-- Versión de la APK subida a **21.0.8** (`versionCode 9`) en `AndroidManifest.xml`, `build-dadini-apk.ps1` y `backend/src/apk.js`. Para generar el binario: `$env:DADINI_APK_PASSWORD=...; .\android\build-dadini-apk.ps1`.
+- Versión de la APK subida a **21.0.9** (`versionCode 10`) en `AndroidManifest.xml`, `build-dadini-apk.ps1` y `backend/src/apk.js`. Para generar el binario: `$env:DADINI_APK_PASSWORD=...; .\android\build-dadini-apk.ps1`.
 
 ### Migración a Postgres como fuente principal
 
@@ -424,7 +424,7 @@ Página **Ventas → Mapa de zonas**: se elige una zona y se pulsa **Dibujar cua
 - Nuevo módulo **Cambios de producto** (`/cambios`): el vendedor registra el producto con detalle, cantidad, razón (defecto, vencimiento corto, baja rotación o producto incorrecto), detalle y **foto**. Distribución ve los pendientes, confirma que el **producto bueno entregado coincide** con el registrado (el backend rechaza la confirmación si no coincide) o rechaza con motivo. Cada confirmación deja movimientos de trazabilidad; el producto con detalle **no vuelve al stock vendible**.
 - Permisos en cascada: `cambios.ver/crear/editar/eliminar` y `cambios.confirmar`, con plantillas por rol y migración suave para usuarios ya creados. Vendedores: ver+crear; distribución: ver+editar+confirmar; supervisor: ver+editar+eliminar; admin/dueno: todos.
 - Endpoints: `GET/POST /api/cambios`, `GET /:id`, `POST /:id/confirmar`, `POST /:id/rechazar`, `DELETE /:id`, `GET /cambios/catalogo`. El acceso también está en el encabezado de **Ventas** y en el menú principal.
-- **APK 21.0.8** (`versionCode 9`): compilada con el keystore de release y publicada en `/uploads/apk/DADINI-SaaS-21.0.8.apk` (archivo versionado en el repo, sobrevive a reinicios). Al cambiar la firma, quienes tenían la versión anterior deben desinstalar antes de instalar. La contraseña del keystore no se versiona: guárdala fuera del repo.
+- **APK 21.0.9** (`versionCode 10`): compilada con el keystore de release y publicada en `/uploads/apk/DADINI-SaaS-21.0.9.apk` (archivo versionado en el repo, sobrevive a reinicios). Al cambiar la firma, quienes tenían la versión anterior deben desinstalar antes de instalar. La contraseña del keystore no se versiona: guárdala fuera del repo.
 
 ### Roles de venta y cobranzas (regla de negocio)
 
@@ -667,7 +667,7 @@ Para producción: definir `JWT_SECRET`, `CORS_ORIGIN`, credenciales Supabase, se
 
 - **Acceso corporativo:** la pantalla de login ya no muestra cuentas de demostración ni credenciales precargadas; los usuarios siguen activos en el sistema pero no aparecen en el inicio.
 - **Datos en cero:** ventas, cobranzas, distribución, clientes y datos derivados se reiniciaron para empezar con operación real. Usuarios, productos, stock, almacenes, proveedores y configuración se conservan.
-- **APK publicada:** `DADINI-SaaS-21.0.8.apk` se sirve desde `/uploads/apk/` y se registra automáticamente si no hay una cargada. Desde **Marca y APK** se puede descargar o compartir por WhatsApp.
+- **APK publicada:** `DADINI-SaaS-21.0.9.apk` se sirve desde `/uploads/apk/` y se registra automáticamente si no hay una cargada. Desde **Marca y APK** se puede descargar o compartir por WhatsApp.
 - Para regenerar una base limpia: `npm --prefix backend run preparar:produccion` (usa `--demo` en `npm run seed` si se necesita nuevamente la base de demostración).
 
 ### Rutas, zonas y permisos
@@ -716,7 +716,7 @@ Para producción: definir `JWT_SECRET`, `CORS_ORIGIN`, credenciales Supabase, se
 - Comparativa en pantalla: sistema congelado vs. físico contado, diferencia, estado y progreso.
 - Vista independiente de **congelamiento** y **historial** de conteos.
 - Al finalizar se puede **ajustar el stock** a lo contado, generando movimientos y auditoría.
-- La APK 21.0.8 otorga la cámara al WebView para el escáner y toma ubicación nativa reciente.
+- La APK 21.0.8 otorga la cámara al WebView para el escáner y toma ubicación nativa reciente; la 21.0.9 guarda la foto completa con `EXTRA_OUTPUT`.
 
 ### Manifiesto de preparación de carga
 
@@ -753,7 +753,7 @@ Para producción: definir `JWT_SECRET`, `CORS_ORIGIN`, credenciales Supabase, se
 
 ### APK DADINI SaaS v21
 
-- **APK actual:** `DADINI-SaaS-21.0.8.apk` (carga optimizada y permisos de cámara, ubicación y galería; ya no solicita contactos), independiente de la APK de preventa anterior (que se conserva intacta).
+- **APK actual:** `DADINI-SaaS-21.0.9.apk` (carga optimizada y permisos de cámara, ubicación y galería; ya no solicita contactos), independiente de la APK de preventa anterior (que se conserva intacta).
 - Muestra el SaaS publicado dentro de un WebView seguro: misma interfaz, módulos, roles y permisos.
 - Incluye el logo DADINI sin marca de agua como ícono y en la pantalla de inicio; el mismo logo aparece en miniatura en la web.
 - Código de la app y script de compilación en `android/`; llave de firma en `android/dadini-app/signing/` (no versionada).

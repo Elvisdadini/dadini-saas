@@ -10,6 +10,17 @@ import './styles.css';
 
 instalarTelemetria();
 
+// Filas y tarjetas marcadas como clicables también se abren con teclado.
+// Antes solo respondían al ratón: inaccesible con lector de pantalla/tab.
+document.addEventListener('keydown', (evento) => {
+  const elemento = evento.target;
+  if ((evento.key === 'Enter' || evento.key === ' ')
+    && elemento?.matches?.('[data-clickable]')) {
+    evento.preventDefault();
+    elemento.click();
+  }
+});
+
 // Tema persistido antes del primer render para evitar parpadeo.
 // Se aceptan ambos valores por compatibilidad con versiones anteriores.
 const temaGuardado = localStorage.getItem('dadini_tema') || 'claro';

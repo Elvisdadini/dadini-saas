@@ -147,7 +147,7 @@ export default function Dashboard() {
               <thead><tr><th>Pedido</th><th>Cliente</th><th>Fecha</th><th className="num">Total</th><th>Estado</th><th>Pago</th></tr></thead>
               <tbody>
                 {(data.recientes || []).map((p) => (
-                  <tr key={p.id} className="clickable" onClick={() => navigate(`/ventas/${p.id}`)}>
+                  <tr key={p.id} className="clickable" data-clickable role="button" tabIndex={0} onClick={() => navigate(`/ventas/${p.id}`)}>
                     <td className="cell-strong">{p.codigo}<span className="cell-sub">{CANAL_LABEL[p.canal]}</span></td>
                     <td>{p.cliente_nombre}<span className="cell-sub">{p.cliente_zona}</span></td>
                     <td className="nowrap"><Fecha value={p.created_at} short /></td>
@@ -180,7 +180,7 @@ export default function Dashboard() {
             <div className="panel-body" style={{ paddingTop: 8, paddingBottom: 8 }}>
               {(data.rutas || []).length === 0 && <p className="small muted">Aún no hay rutas programadas para hoy.</p>}
               {(data.rutas || []).map((r) => (
-                <div className="route-mini" key={r.id} onClick={() => navigate(`/distribucion/${r.id}`)} style={{ cursor: 'pointer' }}>
+                <div className="route-mini" key={r.id} data-clickable role="button" tabIndex={0} onClick={() => navigate(`/distribucion/${r.id}`)} style={{ cursor: 'pointer' }}>
                   <span style={{ fontSize: 22 }}>{r.emoji}</span>
                   <div className="rm-copy">
                     <strong>{r.codigo} · {r.repartidor}</strong>

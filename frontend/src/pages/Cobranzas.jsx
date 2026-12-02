@@ -280,7 +280,7 @@ export default function Cobranzas() {
                   <thead><tr><th>Factura</th><th>Cliente</th><th>Vence</th><th>Antigüedad</th><th className="num">Interés</th><th className="num">Saldo</th><th className="num">A cobrar</th><th /></tr></thead>
                   <tbody>
                     {pedidos.map((p) => (
-                      <tr key={p.id} className="clickable" onClick={() => setDetalle(p)}>
+                      <tr key={p.id} className="clickable" data-clickable role="button" tabIndex={0} aria-label={`Ver factura ${p.codigo}`} onClick={() => setDetalle(p)}>
                         <td className="cell-strong">{p.codigo}<span className="cell-sub">{p.forma_pago} · {String(p.vendedor_nombre || '—').split(' ')[0]}</span>{p.en_mora ? <Badge tone="red">Mora · {p.responsable_cobro_nombre}</Badge> : <Badge tone="green">A tu cargo</Badge>}</td>
                         <td>{p.cliente_nombre}<span className="cell-sub">{p.cliente_zona}</span></td>
                         <td><Fecha value={p.vencimiento} short /></td>

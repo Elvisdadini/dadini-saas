@@ -74,6 +74,7 @@ public class MainActivity extends Activity {
     private Runnable splashTimeout;
     private Location ultimaUbicacion;
     private String proveedorUbicacion;
+    private java.io.File fotoCamaraActual;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -129,13 +130,15 @@ public class MainActivity extends Activity {
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setLoadWithOverviewMode(true);
         settings.setUseWideViewPort(true);
-        settings.setSupportZoom(false);
-        settings.setBuiltInZoomControls(false);
+        // Tablas anchas y reportes se pueden ampliar con pellizco en tablet.
+        settings.setSupportZoom(true);
+        settings.setBuiltInZoomControls(true);
+        settings.setDisplayZoomControls(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
         settings.setRenderPriority(WebSettings.RenderPriority.HIGH);
         settings.setGeolocationEnabled(true);
-        settings.setUserAgentString(settings.getUserAgentString() + " DadiniSaasApp/21.0.8");
+        settings.setUserAgentString(settings.getUserAgentString() + " DadiniSaasApp/21.0.9");
 
         // Los service workers vienen desactivados en WebView. Se habilitan con
         // un ServiceWorkerClient que delega las peticiones a la red.
@@ -464,8 +467,16 @@ public class MainActivity extends Activity {
     }
 
     private void abrirCamara(boolean desdePuente) {
+        java.io.File carpeta = new java.io.File(getCacheDir(), "camera");
+        if (!carpeta.exists()) carpeta.mkdirs();
+        fotoCamaraActual = new java.io.File(carpeta, "foto-" + System.currentTimeMillis() + ".jpg");
         Intent camara = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+        // Sin EXTRA_OUTPUT Android devuelve solo un thumbnail de baja calidad.
+        Uri destino = DadiniFileProvider.uriPara(fotoCamaraActual);
+        camara.putExtra(MediaStore.EXTRA_OUTPUT, destino);
+        camara.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
         if (camara.resolveActivity(getPackageManager()) == null) {
+            fotoCamaraActual = null;
             if (desdePuente) webView.evaluateJavascript("window.__dadiniFoto&&window.__dadiniFoto('')", null);
             else if (filePathCallback != null) { filePathCallback.onReceiveValue(null); filePathCallback = null; }
             return;
@@ -474,12 +485,19 @@ public class MainActivity extends Activity {
         startActivityForResult(camara, CAMARA_REQUEST);
     }
 
+    @SuppressLint("MissingPermission")
     private String fotoComoDataUrl(Intent datos) {
         try {
-            if (datos == null || datos.getExtras() == null) return "";
-            Object valor = datos.getExtras().get("data");
-            if (!(valor instanceof Bitmap)) return "";
-            Bitmap foto = (Bitmap) valor;
+            Bitmap foto = null;
+            if (fotoCamaraActual != null && fotoCamaraActual.exists()) {
+                foto = BitmapFactory.decodeFile(fotoCamaraActual.getAbsolutePath());
+            }
+            if (foto == null && datos != null && datos.getExtras() != null
+                && datos.getExtras().get("data") instanceof Bitmap) {
+                foto = (Bitmap) datos.getExtras().get("data");
+            }
+            fotoCamaraActual = null;
+            if (foto == null) return "";
             int lado = 1000;
             float escala = Math.min(1f, (float) lado / Math.max(foto.getWidth(), foto.getHeight()));
             Bitmap reducida = Bitmap.createScaledBitmap(foto,
@@ -583,6 +601,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (requestCode == CAMARA_REQUEST) {
+            java.io.File fotoTomada = fotoCamaraActual;
             String imagen = fotoComoDataUrl(data);
             if (fotoDesdePuente) {
                 webView.evaluateJavascript("(function(){var f=window.__dadiniFoto;window.__dadiniFoto=null;if(f)f(" + JSONObject.quote(imagen) + ")})()", null);
@@ -590,6 +609,9 @@ public class MainActivity extends Activity {
                 Uri resultado = null;
                 if (resultCode == RESULT_OK && data != null) {
                     resultado = data.getData();
+                    if (resultado == null && fotoTomada != null && fotoTomada.exists()) {
+                        resultado = DadiniFileProvider.uriPara(fotoTomada);
+                    }
                     if (resultado == null && data.getExtras() != null
                         && data.getExtras().get("data") instanceof Bitmap) {
                         try {

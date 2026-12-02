@@ -386,7 +386,7 @@ export default function Clientes() {
               <thead><tr><th>Cliente</th><th>Contacto</th><th>Zona</th><th>Tipo</th><th className="num">Pedidos</th><th className="num">Comprado</th><th className="num">Saldo</th><th>Última compra</th><th /></tr></thead>
               <tbody>
                 {data.clientes.map((c) => (
-                  <tr key={c.id} className="clickable" onClick={() => verDetalle(c)}>
+                  <tr key={c.id} className="clickable" data-clickable role="button" tabIndex={0} aria-label={`Ver detalle de ${c.nombre}`} onClick={() => verDetalle(c)}>
                     <td><span className="cell-strong">{c.nombre}</span><span className="cell-sub">{c.codigo} · {c.contacto || 'Sin contacto'}{c.ruta_venta ? ` · ${c.ruta_venta}/${['', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'][c.dia_visita] || ''}` : ''}</span></td>
                     <td><span style={{ fontSize: 11.5 }}>{c.telefono || '—'}</span><span className="cell-sub">{c.email || 'Sin correo'}</span></td>
                     <td>{c.zona}</td>
