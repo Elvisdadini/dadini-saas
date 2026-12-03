@@ -1,7 +1,8 @@
 const express = require('express');
 const { load, save } = require('../db');
 const { authRequired, allow, requirePermiso } = require('../auth');
-const { audit, nextId } = require('../utils');
+const { audit, nextId, paginar } = require('../utils');
+const { porId } = require('../indexes');
 const kardex = require('../kardex');
 
 const router = express.Router();
@@ -9,11 +10,15 @@ router.use(authRequired);
 
 const GESTION = ['admin', 'dueno', 'almacen', 'supervisor'];
 
-function enriquecer(db, fila) {
-  const producto = (db.productos || []).find((p) => p.id === Number(fila.producto_id));
-  const almacen = (db.almacenes || []).find((a) => a.id === Number(fila.almacen_id));
-  const movil = (db.almacenes_moviles || []).find((a) => a.id === Number(fila.almacen_movil_id));
-  const usuario = (db.usuarios || []).find((u) => u.id === fila.usuario_id);
+function enriquecer(db, fila, indices) {
+  const idx = indices || {
+    productos: porId(db.productos), almacenes: porId(db.almacenes),
+    moviles: porId(db.almacenes_moviles), usuarios: porId(db.usuarios),
+  };
+  const producto = idx.productos.get(Number(fila.producto_id));
+  const almacen = idx.almacenes.get(Number(fila.almacen_id));
+  const movil = idx.moviles.get(Number(fila.almacen_movil_id));
+  const usuario = idx.usuarios.get(Number(fila.usuario_id));
   return {
     ...fila,
     producto_nombre: producto?.nombre || 'Producto eliminado',
@@ -26,8 +31,12 @@ function enriquecer(db, fila) {
 router.get('/', (req, res) => {
   const db = load();
   kardex.sincronizar(db);
+  const indices = {
+    productos: porId(db.productos), almacenes: porId(db.almacenes),
+    moviles: porId(db.almacenes_moviles), usuarios: porId(db.usuarios),
+  };
   const { producto_id, almacen_id, tipo, desde, hasta, limit } = req.query;
-  let movimientos = (db.kardex || []).map((m) => enriquecer(db, m));
+  let movimientos = (db.kardex || []).map((m) => enriquecer(db, m, indices));
   if (producto_id) movimientos = movimientos.filter((m) => Number(m.producto_id) === Number(producto_id));
   if (almacen_id) movimientos = movimientos.filter((m) => Number(m.almacen_id) === Number(almacen_id));
   if (tipo && tipo !== 'todos') movimientos = movimientos.filter((m) => m.tipo === tipo);
@@ -36,12 +45,16 @@ router.get('/', (req, res) => {
   movimientos.sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)) || b.id - a.id);
   const total = movimientos.length;
   if (limit) movimientos = movimientos.slice(0, Number(limit));
-  const vencimientos = kardex.vencimientos(db, 60).map((l) => enriquecer(db, l));
+  const vencimientos = kardex.vencimientos(db, 60).map((l) => enriquecer(db, l, indices));
+  const pagina = paginar(req, movimientos);
+  const paginaLotes = paginar(req, (db.lotes || []).map((l) => enriquecer(db, l, indices)));
+  const paginaVencimientos = paginar(req, vencimientos);
   res.json({
-    movimientos,
+    movimientos: pagina.filas,
+    pagina: pagina.meta,
     total,
-    lotes: (db.lotes || []).map((l) => enriquecer(db, l)),
-    vencimientos,
+    lotes: paginaLotes.filas,
+    vencimientos: paginaVencimientos.filas,
     resumen: {
       lotes_activos: (db.lotes || []).filter((l) => Number(l.cantidad) > 0).length,
       vencidos: vencimientos.filter((l) => l.estado === 'vencido').length,

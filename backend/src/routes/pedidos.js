@@ -256,6 +256,22 @@ router.post('/', requireActividad('vender'), requireHorarioVentas, requirePermis
     ruta_id: null,
   };
   if (diasCreditoVenta) pedido.fecha_vencimiento = vencimientoDe(db, pedido);
+  // Transacción en memoria: si falla el stock se revierte TODO lo anterior,
+  // no solo el pedido (movimientos, lotes, ruta preventa y dosificación fiscal).
+  const CLAVES_ROLLBACK = ['pedidos', 'rutas', 'movimientos', 'lotes', 'stock', 'pagos'];
+  const copiaRollback = Object.fromEntries(CLAVES_ROLLBACK.map((clave) => [clave, JSON.stringify(db[clave] || [])]));
+  const dosificacionAnterior = JSON.parse(JSON.stringify(db.configuracion?.fiscal?.dosificacion || null));
+  const whatsappAnterior = cliente.whatsapp;
+  const revertirVenta = () => {
+    CLAVES_ROLLBACK.forEach((clave) => {
+      const filas = JSON.parse(copiaRollback[clave]);
+      const destino = db[clave];
+      if (Array.isArray(destino)) { destino.length = 0; filas.forEach((f) => destino.push(f)); }
+      else db[clave] = filas;
+    });
+    if (db.configuracion?.fiscal) db.configuracion.fiscal.dosificacion = dosificacionAnterior;
+    cliente.whatsapp = whatsappAnterior;
+  };
   if (esPreventa) {
     pedido.es_preventa = true;
     pedido.ruta_venta = vendedor?.ruta_venta || null;
@@ -365,7 +381,7 @@ router.post('/', requireActividad('vender'), requireHorarioVentas, requirePermis
   });
 
   if (errorStock) {
-    db.pedidos = db.pedidos.filter((p) => p.id !== pedido.id);
+    revertirVenta();
     return res.status(400).json({ error: errorStock });
   }
 
@@ -430,6 +446,18 @@ router.patch('/:id/estado', allow('ventas', 'preventista', 'distribucion'), asyn
       && Number(pedido.repartidor_asignado_id || 0) === Number(req.user.repartidor_id || req.user.distribuidor_id || 0));
   if (!miPedido) return res.status(403).json({ error: 'Este pedido no te corresponde.' });
   const { estado, firma, foto } = req.body || {};
+  const transiciones = {
+    pendiente: ['preparando', 'cancelado'],
+    preparando: ['enviado', 'cancelado'],
+    enviado: ['entregado', 'cancelado'],
+    entregado: [],
+    cancelado: [],
+  };
+  // Validar antes de subir archivos: dos peticiones concurrentes podían
+  // guardar fotos de una transición que después se rechazaba.
+  if (!transiciones[pedido.estado]?.includes(estado)) {
+    return res.status(400).json({ error: `No se puede pasar de "${pedido.estado}" a "${estado}".` });
+  }
   let firmaUrl = null;
   let fotoUrl = null;
   if (typeof firma === 'string' && firma.startsWith('data:image/')) {
@@ -439,16 +467,6 @@ router.patch('/:id/estado', allow('ventas', 'preventista', 'distribucion'), asyn
   if (typeof foto === 'string' && foto.startsWith('data:image/')) {
     try { fotoUrl = (await subirFoto(foto, 'entrega')).url; }
     catch (error) { return res.status(400).json({ error: error.message }); }
-  }
-  const transiciones = {
-    pendiente: ['preparando', 'cancelado'],
-    preparando: ['enviado', 'cancelado'],
-    enviado: ['entregado', 'cancelado'],
-    entregado: [],
-    cancelado: [],
-  };
-  if (!transiciones[pedido.estado]?.includes(estado)) {
-    return res.status(400).json({ error: `No se puede pasar de "${pedido.estado}" a "${estado}".` });
   }
   if (estado === 'cancelado') {
     const esVendedor = horario.VENDEDORES.includes(req.user.rol);

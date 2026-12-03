@@ -17,6 +17,28 @@ const ENTIDADES = [
 let modo = 'json';
 let pool = null;
 let jsonDir = null;
+// Huella de la última escritura: permite persistir solo lo que cambió.
+let instantanea = null;
+
+function huella(db) {
+  const actual = {};
+  ENTIDADES.forEach((entidad) => { actual[entidad] = JSON.stringify(db[entidad] || []); });
+  actual.__meta = JSON.stringify({
+    version: db.version, generado_en: db.generado_en,
+    configuracion: db.configuracion, sincronizacion: db.sincronizacion,
+  });
+  return actual;
+}
+
+function cambiosDesde(db, base = instantanea) {
+  const actual = huella(db);
+  if (!base) return { entidades: [...ENTIDADES], meta: true, actual };
+  return {
+    entidades: ENTIDADES.filter((entidad) => base[entidad] !== actual[entidad]),
+    meta: base.__meta !== actual.__meta,
+    actual,
+  };
+}
 
 function configPg() {
   // DATABASE_URL es la forma recomendada en Render/Supabase. Las variables
@@ -127,22 +149,25 @@ async function leer() {
 }
 
 async function guardar(db) {
+  const cambio = cambiosDesde(db);
   if (modo === 'json') {
     const archivo = archivoJson();
     fs.mkdirSync(path.dirname(archivo), { recursive: true });
     const temporal = `${archivo}.tmp`;
     fs.writeFileSync(temporal, JSON.stringify(db, null, 2), 'utf8');
     fs.renameSync(temporal, archivo);
+    instantanea = cambio.actual;
     return;
   }
+  if (!cambio.entidades.length && !cambio.meta) return;
 
   const cliente = await pool.connect();
   try {
     await cliente.query('BEGIN');
-    for (const entidad of ENTIDADES) {
-      await cliente.query(`TRUNCATE TABLE ${ESQUEMA}.${entidad}`);
+    // Solo se tocan las entidades modificadas: antes cada venta hacía
+    // TRUNCATE+INSERT de las ~48 tablas, creciendo con el total de datos.
+    for (const entidad of cambio.entidades) {
       // Un restore o una importación puede dejar IDs repetidos en memoria.
-      // Se normaliza antes de insertar para no tumbar el arranque con 23505.
       const porId = new Map();
       let siguiente = (db[entidad] || []).reduce((m, f) => Math.max(m, Number(f.id) || 0), 0) + 1;
       (db[entidad] || []).forEach((fila) => {
@@ -152,28 +177,37 @@ async function guardar(db) {
       });
       const filas = [...porId.values()];
       db[entidad] = filas;
-      if (filas.length) {
-        await cliente.query(
-          `INSERT INTO ${ESQUEMA}.${entidad} (id, datos)
-           SELECT * FROM unnest($1::bigint[], $2::jsonb[])`,
-          [filas.map((fila) => fila.id), filas.map((fila) => JSON.stringify(fila))],
-        );
+      cambio.actual[entidad] = JSON.stringify(filas);
+      const ids = filas.map((fila) => fila.id);
+      if (!ids.length) {
+        await cliente.query(`TRUNCATE TABLE ${ESQUEMA}.${entidad}`);
+        continue;
       }
+      await cliente.query(`DELETE FROM ${ESQUEMA}.${entidad} WHERE NOT (id = ANY($1::bigint[]))`, [ids]);
+      await cliente.query(
+        `INSERT INTO ${ESQUEMA}.${entidad} (id, datos)
+         SELECT * FROM unnest($1::bigint[], $2::jsonb[])
+         ON CONFLICT (id) DO UPDATE SET datos = EXCLUDED.datos, actualizado_en = now()`,
+        [ids, filas.map((fila) => JSON.stringify(fila))],
+      );
     }
-    const meta = {
-      version: db.version,
-      generado_en: db.generado_en,
-      configuracion: db.configuracion,
-      sincronizacion: db.sincronizacion,
-    };
-    const claves = Object.keys(meta);
-    await cliente.query(`TRUNCATE TABLE ${ESQUEMA}.meta`);
-    await cliente.query(
-      `INSERT INTO ${ESQUEMA}.meta (clave, valor)
-       SELECT * FROM unnest($1::text[], $2::jsonb[])`,
-      [claves, claves.map((clave) => JSON.stringify(meta[clave]))],
-    );
+    if (cambio.meta) {
+      const meta = {
+        version: db.version,
+        generado_en: db.generado_en,
+        configuracion: db.configuracion,
+        sincronizacion: db.sincronizacion,
+      };
+      const claves = Object.keys(meta);
+      await cliente.query(
+        `INSERT INTO ${ESQUEMA}.meta (clave, valor)
+         SELECT * FROM unnest($1::text[], $2::jsonb[])
+         ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor`,
+        [claves, claves.map((clave) => JSON.stringify(meta[clave]))],
+      );
+    }
     await cliente.query('COMMIT');
+    instantanea = cambio.actual;
   } catch (error) {
     try { await cliente.query('ROLLBACK'); } catch (ignore) { /* noop */ }
     throw error;
@@ -181,6 +215,8 @@ async function guardar(db) {
     cliente.release();
   }
 }
+
+function reiniciarHuella() { instantanea = null; }
 
 function base() {
   if (modo === 'postgres') {
@@ -195,7 +231,7 @@ async function cerrar() {
 }
 
 module.exports = {
-  init, leer, guardar, base, cerrar,
+  init, leer, guardar, base, cerrar, reiniciarHuella, cambiosDesde,
   modo: () => modo,
   esquema: ESQUEMA,
   ENTIDADES,

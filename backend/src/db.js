@@ -85,7 +85,7 @@ function save() {
   guardando = true;
   colaGuardado = colaGuardado
     .then(() => new Promise((resolver) => setTimeout(resolver, 400)))
-    .then(() => { guardando = false; return store.guardar(db); })
+    .then(() => { guardando = false; ultimoErrorGuardado = null; return store.guardar(db); })
     .catch((error) => {
       guardando = false;
       ultimoErrorGuardado = error;
@@ -97,6 +97,7 @@ function save() {
 
 async function reset() {
   db = buildSeed();
+  require('./store').reiniciarHuella();
   tenant.asegurar(db);
   tenant.registrar(db);
   await store.guardar(db);
@@ -113,7 +114,13 @@ async function guardarAhora() {
   await colaGuardado;
   if (!db) throw new Error('La base de datos aún no se ha inicializado.');
   integrarContexto();
-  await store.guardar(db);
+  try {
+    await store.guardar(db);
+    ultimoErrorGuardado = null;
+  } catch (error) {
+    ultimoErrorGuardado = error;
+    throw error;
+  }
   return { base: store.base(), bytes: JSON.stringify(db).length };
 }
 

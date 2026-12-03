@@ -5,7 +5,8 @@ const express = require('express');
 const { load } = require('../db');
 const { authRequired, allow, requirePermiso } = require('../auth');
 const { rangoFechas, fechaCorta } = require('../services');
-const { round2, num } = require('../utils');
+const { round2, num, paginar } = require('../utils');
+const { porId } = require('../indexes');
 const alcance = require('../alcance');
 const horario = require('../horario');
 
@@ -75,12 +76,17 @@ function misVisitas(req, db, desde, hasta) {
     ['usuario_id', 'distribuidor_id']);
 }
 
-function nombre(db, id, coleccion = 'usuarios') {
-  return (db[coleccion] || []).find((x) => x.id === Number(id))?.nombre || '—';
+function nombre(db, id, coleccion = 'usuarios', indices) {
+  const mapa = (indices && indices[coleccion]) || porId(db[coleccion]);
+  return mapa.get(Number(id))?.nombre || '—';
 }
 
 router.get('/', (req, res) => {
   const db = load();
+  const indices = {
+    usuarios: porId(db.usuarios), clientes: porId(db.clientes), productos: porId(db.productos),
+  };
+  const nom = (id, coleccion) => nombre(db, id, coleccion, indices);
   const [desde, hasta] = rangoFechas(req.query.desde, req.query.hasta);
   const mes = String(req.query.mes || horario.fechaBolivia().slice(0, 7)).slice(0, 7);
   const hoy = horario.fechaBolivia();
@@ -98,12 +104,12 @@ router.get('/', (req, res) => {
   const clientesMap = new Map();
   const productosMap = new Map();
   pedidos.forEach((p) => {
-    const c = clientesMap.get(p.cliente_id) || { cliente_id: p.cliente_id, cliente: nombre(db, p.cliente_id, 'clientes'), pedidos: 0, total: 0 };
+    const c = clientesMap.get(p.cliente_id) || { cliente_id: p.cliente_id, cliente: nom(p.cliente_id, 'clientes'), pedidos: 0, total: 0 };
     c.pedidos += 1;
     c.total = round2(c.total + Number(p.total || 0));
     clientesMap.set(p.cliente_id, c);
     (p.items || []).forEach((i) => {
-      const prod = productosMap.get(i.producto_id) || { producto_id: i.producto_id, nombre: i.nombre || nombre(db, i.producto_id, 'productos'), cantidad: 0, total: 0 };
+      const prod = productosMap.get(i.producto_id) || { producto_id: i.producto_id, nombre: i.nombre || nom(i.producto_id, 'productos'), cantidad: 0, total: 0 };
       prod.cantidad += Number(i.cantidad || 0);
       prod.total = round2(prod.total + Number(i.subtotal || 0));
       productosMap.set(i.producto_id, prod);
@@ -162,7 +168,7 @@ router.get('/', (req, res) => {
       fila[estado] = (fila[estado] || 0) + 1;
       if (estado === 'entregadas') entregasRecientes.push({
         pedido_id: pedido?.id || null, codigo: pedido?.codigo || `Parada ${p.orden}`,
-        cliente: nombre(db, pedido?.cliente_id, 'clientes'), fecha: r.fecha,
+        cliente: nom(pedido?.cliente_id, 'clientes'), fecha: r.fecha,
         estado: p.resultado_entrega || p.estado, hora: p.hora_entrega || null,
         monto: Number(pedido?.total || 0),
       });
@@ -200,7 +206,7 @@ router.get('/', (req, res) => {
     por_dia: cobrosPorDia,
     recientes: [...pagos].sort((a, b) => String(b.fecha).localeCompare(String(a.fecha))).slice(0, 12).map((p) => ({
       codigo: p.codigo || p.numero_comprobante || 'REC',
-      cliente: nombre(db, p.cliente_id, 'clientes'),
+      cliente: nom(p.cliente_id, 'clientes'),
       pedido_codigo: (db.pedidos || []).find((x) => x.id === Number(p.pedido_id))?.codigo || null,
       monto: Number(p.monto || 0), metodo: p.metodo,
       comprobante: p.numero_comprobante || p.codigo || null,
@@ -226,7 +232,7 @@ router.get('/', (req, res) => {
     por_dia: devolucionesPorDia,
     recientes: [...devoluciones].sort((a, b) => String(b.fecha).localeCompare(String(a.fecha))).slice(0, 12).map((d) => ({
       codigo: d.codigo, fecha: fechaCorta(d.fecha), estado: d.estado,
-      cliente: nombre(db, d.cliente_id, 'clientes'), unidades: unidadesDe(d), notas: d.notas || '',
+      cliente: nom(d.cliente_id, 'clientes'), unidades: unidadesDe(d), notas: d.notas || '',
     })),
   };
 
@@ -249,10 +255,10 @@ router.get('/', (req, res) => {
         ticket: pedidos.length ? round2(total / pedidos.length) : 0,
       },
       por_dia: ventasPorDia,
-      productos: [...productosMap.values()].sort((a, b) => b.cantidad - a.cantidad).slice(0, 15),
-      clientes: [...clientesMap.values()].sort((a, b) => b.total - a.total).slice(0, 15),
-      recientes: [...pedidos].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 12).map((p) => ({
-        id: p.id, codigo: p.codigo, cliente: nombre(db, p.cliente_id, 'clientes'),
+      productos: paginar(req, [...productosMap.values()].sort((a, b) => b.cantidad - a.cantidad)).filas.slice(0, 15),
+      clientes: paginar(req, [...clientesMap.values()].sort((a, b) => b.total - a.total)).filas.slice(0, 15),
+      recientes: paginar(req, [...pedidos].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))).filas.slice(0, 12).map((p) => ({
+        id: p.id, codigo: p.codigo, cliente: nom(p.cliente_id, 'clientes'),
         fecha: fechaCorta(p.created_at), total: Number(p.total || 0), estado: p.estado,
       })),
     },
@@ -261,6 +267,11 @@ router.get('/', (req, res) => {
     cobranzas,
     devoluciones: devolucionesResp,
     visitas: visitasResumen,
+    pagina: {
+      productos: { total: productosMap.size },
+      clientes: { total: clientesMap.size },
+      recientes: { total: pedidos.length },
+    },
     generado_en: new Date().toISOString(),
   });
 });

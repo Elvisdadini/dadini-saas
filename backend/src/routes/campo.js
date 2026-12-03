@@ -2,7 +2,7 @@ const express = require('express');
 const { load } = require('../db');
 const { authRequired, requirePermiso } = require('../auth');
 const alcance = require('../alcance');
-const { toCSV, round2, normalize, matches } = require('../utils');
+const { toCSV, round2, normalize, matches, paginar } = require('../utils');
 const { pedidoResumen } = require('../services');
 
 const router = express.Router();
@@ -35,14 +35,40 @@ function filtrosDe(req) {
 function enRango(fecha, f) { return String(fecha).slice(0, 10) >= f.desde && String(fecha).slice(0, 10) <= f.hasta; }
 
 function construir(db, f, req) {
+  const { porId, buildIndices } = require('../indexes');
+  const idx = {
+    clientes: porId(db.clientes), pedidos: porId(db.pedidos), usuarios: porId(db.usuarios),
+    repartidores: porId(db.repartidores), productos: porId(db.productos),
+  };
+  const visitasPorPedido = new Map();
+  (db.visitas || []).forEach((v) => {
+    if (!v.pedido_id) return;
+    if (!visitasPorPedido.has(Number(v.pedido_id))) visitasPorPedido.set(Number(v.pedido_id), []);
+    visitasPorPedido.get(Number(v.pedido_id)).push(v);
+  });
+  const mensajesPorPedido = new Map();
+  (db.mensajes_whatsapp || []).forEach((m) => {
+    if (!m.pedido_id) return;
+    if (!mensajesPorPedido.has(Number(m.pedido_id))) mensajesPorPedido.set(Number(m.pedido_id), []);
+    mensajesPorPedido.get(Number(m.pedido_id)).push(m);
+  });
+  const mensajesPorCliente = new Map();
+  (db.mensajes_whatsapp || []).forEach((m) => {
+    if (!m.cliente_id) return;
+    const clave = `${Number(m.cliente_id)}:${String(m.fecha).slice(0, 10)}`;
+    if (!mensajesPorCliente.has(clave)) mensajesPorCliente.set(clave, []);
+    mensajesPorCliente.get(clave).push(m);
+  });
+  const indices = buildIndices(db);
+  const pedidoRes = (p) => pedidoResumen(db, p, false, indices);
   // Sin este filtro un preventista veía visitas y pedidos de todos los vendedores.
   let visitas = alcance.filtrar(req,
     db.visitas.filter((v) => ['preventa', 'distribucion'].includes(v.tipo) && enRango(v.fecha, f)),
     ['usuario_id', 'distribuidor_id', 'vendedor_id']);
-  if (f.ruta_venta && f.ruta_venta !== 'todas') visitas = visitas.filter((v) => v.ruta_venta === f.ruta_venta || db.clientes.find((c) => c.id === v.cliente_id)?.ruta_venta === f.ruta_venta);
-  if (f.vendedor_id) visitas = visitas.filter((v) => v.usuario_id === f.vendedor_id || db.pedidos.find((p) => p.id === v.pedido_id)?.vendedor_id === f.vendedor_id);
-  if (f.distribuidor_id) visitas = visitas.filter((v) => v.distribuidor_id === f.distribuidor_id || db.usuarios.find((u) => u.id === v.usuario_id)?.repartidor_id === f.distribuidor_id);
-  if (f.dia_visita) visitas = visitas.filter((v) => v.dia_visita === f.dia_visita || db.clientes.find((c) => c.id === v.cliente_id)?.dia_visita === f.dia_visita);
+  if (f.ruta_venta && f.ruta_venta !== 'todas') visitas = visitas.filter((v) => v.ruta_venta === f.ruta_venta || idx.clientes.get(Number(v.cliente_id))?.ruta_venta === f.ruta_venta);
+  if (f.vendedor_id) visitas = visitas.filter((v) => v.usuario_id === f.vendedor_id || idx.pedidos.get(Number(v.pedido_id))?.vendedor_id === f.vendedor_id);
+  if (f.distribuidor_id) visitas = visitas.filter((v) => v.distribuidor_id === f.distribuidor_id || idx.usuarios.get(Number(v.usuario_id))?.repartidor_id === f.distribuidor_id);
+  if (f.dia_visita) visitas = visitas.filter((v) => v.dia_visita === f.dia_visita || idx.clientes.get(Number(v.cliente_id))?.dia_visita === f.dia_visita);
   if (f.resultado && f.resultado !== 'todos') visitas = visitas.filter((v) => (v.resultado || v.resultado_entrega) === f.resultado);
   if (f.motivo && f.motivo !== 'todos') visitas = visitas.filter((v) => v.motivo === f.motivo);
   if (f.search) visitas = visitas.filter((v) => matches(`${v.cliente_nombre || ''} ${v.notas || ''} ${v.codigo || ''}`, f.search));
@@ -53,22 +79,22 @@ function construir(db, f, req) {
   if (f.ruta_venta && f.ruta_venta !== 'todas') pedidos = pedidos.filter((p) => p.ruta_venta === f.ruta_venta);
   if (f.vendedor_id) pedidos = pedidos.filter((p) => p.vendedor_id === f.vendedor_id);
   if (f.distribuidor_id) pedidos = pedidos.filter((p) => p.repartidor_asignado_id === f.distribuidor_id);
-  if (f.dia_visita) pedidos = pedidos.filter((p) => db.clientes.find((c) => c.id === p.cliente_id)?.dia_visita === f.dia_visita);
+  if (f.dia_visita) pedidos = pedidos.filter((p) => idx.clientes.get(Number(p.cliente_id))?.dia_visita === f.dia_visita);
   if (f.forma_pago && f.forma_pago !== 'todos') pedidos = pedidos.filter((p) => p.forma_pago === f.forma_pago);
   if (f.estado && f.estado !== 'todos') pedidos = pedidos.filter((p) => p.estado === f.estado);
-  if (f.en_mora === 'true') pedidos = pedidos.filter((p) => pedidoResumen(db, p).en_mora);
-  if (f.en_mora === 'false') pedidos = pedidos.filter((p) => !pedidoResumen(db, p).en_mora);
-  if (f.categoria_cliente_id) pedidos = pedidos.filter((p) => p.categoria_cliente_id === f.categoria_cliente_id || db.clientes.find((c) => c.id === p.cliente_id)?.categoria_cliente_id === f.categoria_cliente_id);
+  if (f.en_mora === 'true') pedidos = pedidos.filter((p) => pedidoRes(p).en_mora);
+  if (f.en_mora === 'false') pedidos = pedidos.filter((p) => !pedidoRes(p).en_mora);
+  if (f.categoria_cliente_id) pedidos = pedidos.filter((p) => p.categoria_cliente_id === f.categoria_cliente_id || idx.clientes.get(Number(p.cliente_id))?.categoria_cliente_id === f.categoria_cliente_id);
   if (f.venta_directa === 'true') pedidos = pedidos.filter((p) => p.es_venta_directa);
   if (f.venta_directa === 'false') pedidos = pedidos.filter((p) => !p.es_venta_directa);
   if (f.solo_reacomodo === 'true') pedidos = pedidos.filter((p) => p.es_reacomodo);
   if (f.search) pedidos = pedidos.filter((p) => matches(`${p.codigo} ${p.cliente_nombre || ''}`, f.search));
 
   const visitasEnriquecidas = visitas.map((v) => {
-    const cliente = db.clientes.find((c) => c.id === v.cliente_id);
-    const pedido = db.pedidos.find((p) => p.id === v.pedido_id);
-    const vendedor = db.usuarios.find((u) => u.id === v.usuario_id);
-    const distribuidor = db.repartidores.find((r) => r.id === (v.distribuidor_id || db.usuarios.find((u) => u.id === v.usuario_id)?.repartidor_id));
+    const cliente = idx.clientes.get(Number(v.cliente_id));
+    const pedido = idx.pedidos.get(Number(v.pedido_id));
+    const vendedor = idx.usuarios.get(Number(v.usuario_id));
+    const distribuidor = idx.repartidores.get(Number(v.distribuidor_id || idx.usuarios.get(Number(v.usuario_id))?.repartidor_id));
     return {
       id: v.id,
       fecha: v.fecha,
@@ -90,7 +116,7 @@ function construir(db, f, req) {
   }).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
 
   const pedidosEnriquecidos = pedidos.map((p) => {
-    const r = pedidoResumen(db, p);
+    const r = pedidoRes(p);
     return {
       id: p.id,
       codigo: p.codigo,
@@ -98,7 +124,7 @@ function construir(db, f, req) {
       cliente: r.cliente_nombre,
       ruta_venta: p.ruta_venta || '—',
       vendedor: r.vendedor_nombre,
-      distribuidor: db.repartidores.find((x) => x.id === p.repartidor_asignado_id)?.nombre || '—',
+      distribuidor: idx.repartidores.get(Number(p.repartidor_asignado_id))?.nombre || '—',
       forma_pago: p.forma_pago,
       estado: p.estado,
       entrega_programada: p.fecha_entrega_programada || '—',
@@ -133,18 +159,21 @@ function construir(db, f, req) {
   const porDia = [1, 2, 3, 4, 5, 6, 7].map((dia) => ({
     dia,
     visitas: visitasPreventa.filter((v) => v.dia_visita === dia).length,
-    pedidos: pedidosEnriquecidos.filter((p) => db.clientes.find((c) => c.id === db.pedidos.find((x) => x.id === p.id)?.cliente_id)?.dia_visita === dia).length,
+    pedidos: pedidosEnriquecidos.filter((p) => idx.clientes.get(Number(idx.pedidos.get(Number(p.id))?.cliente_id))?.dia_visita === dia).length,
   }));
   const motivos = [...new Set(visitasPreventa.filter((v) => v.resultado === 'no_pedido').map((v) => v.motivo))].map((motivo) => ({
     motivo,
     total: visitasPreventa.filter((v) => v.resultado === 'no_pedido' && v.motivo === motivo).length,
   }));
 
-  const nombreUsuario = (id) => db.usuarios.find((u) => u.id === id)?.nombre || 'Sistema';
-  const nombreCliente = (id) => db.clientes.find((c) => c.id === id)?.nombre || '—';
-  const nombreRepartidor = (id) => db.repartidores.find((r) => r.id === id)?.nombre || '—';
-  const whatsappDe = (pedidoId, clienteId, fecha) => (db.mensajes_whatsapp || []).find((m) =>
-    (pedidoId && m.pedido_id === pedidoId) || (clienteId && m.cliente_id === clienteId && String(m.fecha).slice(0, 10) === String(fecha).slice(0, 10)));
+  const nombreUsuario = (id) => idx.usuarios.get(Number(id))?.nombre || 'Sistema';
+  const nombreCliente = (id) => idx.clientes.get(Number(id))?.nombre || '—';
+  const nombreRepartidor = (id) => idx.repartidores.get(Number(id))?.nombre || '—';
+  const whatsappDe = (pedidoId, clienteId, fecha) => {
+    if (pedidoId) return (mensajesPorPedido.get(Number(pedidoId)) || [])[0] || null;
+    if (!clienteId) return null;
+    return (mensajesPorCliente.get(`${Number(clienteId)}:${String(fecha).slice(0, 10)}`) || [])[0] || null;
+  };
 
   const movimientos = [];
   alcance.filtrar(req, db.visitas.filter((v) => enRango(v.fecha, f)), ['usuario_id', 'distribuidor_id', 'vendedor_id']).forEach((v) => {
@@ -157,8 +186,8 @@ function construir(db, f, req) {
       motivo: v.motivo || '—',
       empleado: nombreUsuario(v.usuario_id),
       cliente: nombreCliente(v.cliente_id),
-      pedido: db.pedidos.find((p) => p.id === v.pedido_id)?.codigo || '—',
-      ruta_venta: v.ruta_venta || db.clientes.find((c) => c.id === v.cliente_id)?.ruta_venta || '—',
+      pedido: idx.pedidos.get(Number(v.pedido_id))?.codigo || '—',
+      ruta_venta: v.ruta_venta || idx.clientes.get(Number(v.cliente_id))?.ruta_venta || '—',
       distribuidor: nombreRepartidor(v.distribuidor_id),
       monto: 0,
       latitud: v.latitud,
@@ -181,14 +210,14 @@ function construir(db, f, req) {
       ruta_venta: p.ruta_venta || '—',
       distribuidor: nombreRepartidor(p.repartidor_asignado_id),
       monto: p.total,
-      latitud: db.visitas.find((v) => v.pedido_id === p.id)?.latitud ?? null,
-      longitud: db.visitas.find((v) => v.pedido_id === p.id)?.longitud ?? null,
+      latitud: (visitasPorPedido.get(Number(p.id)) || [])[0]?.latitud ?? null,
+      longitud: (visitasPorPedido.get(Number(p.id)) || [])[0]?.longitud ?? null,
       whatsapp: wa ? { estado: wa.estado, tipo: wa.tipo, mensaje: wa.mensaje } : null,
       notas: p.notas || '',
     });
   });
   db.pagos.filter((pago) => enRango(pago.fecha, f)).forEach((pago) => {
-    const pedido = db.pedidos.find((p) => p.id === pago.pedido_id);
+    const pedido = idx.pedidos.get(Number(pago.pedido_id));
     const wa = whatsappDe(pago.pedido_id, pago.cliente_id, pago.fecha);
     movimientos.push({
       id: `pag-${pago.id}`,
@@ -202,8 +231,8 @@ function construir(db, f, req) {
       ruta_venta: pedido?.ruta_venta || '—',
       distribuidor: '—',
       monto: pago.monto,
-      latitud: db.visitas.find((v) => v.tipo === 'cobranza' && v.pedido_id === pago.pedido_id)?.latitud ?? null,
-      longitud: db.visitas.find((v) => v.tipo === 'cobranza' && v.pedido_id === pago.pedido_id)?.longitud ?? null,
+      latitud: (visitasPorPedido.get(Number(pago.pedido_id)) || []).find((v) => v.tipo === 'cobranza')?.latitud ?? null,
+      longitud: (visitasPorPedido.get(Number(pago.pedido_id)) || []).find((v) => v.tipo === 'cobranza')?.longitud ?? null,
       whatsapp: wa ? { estado: wa.estado, tipo: wa.tipo, mensaje: wa.mensaje } : null,
       notas: pago.nota || '',
     });
@@ -217,7 +246,7 @@ function construir(db, f, req) {
       motivo: '—',
       empleado: nombreUsuario(m.usuario_id),
       cliente: nombreCliente(m.cliente_id),
-      pedido: db.pedidos.find((p) => p.id === m.pedido_id)?.codigo || '—',
+      pedido: idx.pedidos.get(Number(m.pedido_id))?.codigo || '—',
       ruta_venta: '—',
       distribuidor: '—',
       monto: m.monto || 0,
@@ -237,14 +266,14 @@ function construir(db, f, req) {
       motivo: d.notas || '—',
       empleado: nombreUsuario(d.usuario_id),
       cliente: nombreCliente(d.cliente_id),
-      pedido: db.pedidos.find((p) => p.id === d.pedido_id)?.codigo || '—',
+      pedido: idx.pedidos.get(Number(d.pedido_id))?.codigo || '—',
       ruta_venta: '—',
       distribuidor: '—',
       monto: 0,
       latitud: null,
       longitud: null,
       whatsapp: null,
-      notas: (d.lineas || []).map((l) => `${db.productos.find((p) => p.id === l.producto_id)?.nombre || l.producto_id} ×${l.cantidad}`).join(', '),
+      notas: (d.lineas || []).map((l) => `${idx.productos.get(Number(l.producto_id))?.nombre || l.producto_id} ×${l.cantidad}`).join(', '),
     });
   });
 
@@ -265,8 +294,13 @@ function construir(db, f, req) {
 router.get('/reporte', (req, res) => {
   const db = load();
   const resultado = construir(db, filtrosDe(req), req);
+  const visitas = paginar(req, resultado.visitas);
+  const pedidos = paginar(req, resultado.pedidos);
+  const movimientos = paginar(req, resultado.movimientos);
   return res.json({
     ...resultado,
+    visitas: visitas.filas, pedidos: pedidos.filas, movimientos: movimientos.filas,
+    pagina: { visitas: visitas.meta, pedidos: pedidos.meta, movimientos: movimientos.meta },
     catalogos: {
       rutas: ['R1', 'R2'],
       vendedores: db.usuarios.filter((u) => ['ventas', 'preventista'].includes(u.rol)).map((u) => ({ id: u.id, nombre: u.nombre })),

@@ -1,7 +1,7 @@
 const express = require('express');
 const { load, save } = require('../db');
 const { authRequired, allow, requirePermiso, soloDueno } = require('../auth');
-const { audit, nextId, round2 } = require('../utils');
+const { audit, nextId, round2, paginar } = require('../utils');
 const tenant = require('../tenant');
 const empresas = require('../empresas');
 const { permisosPorRol } = require('../permisos');
@@ -93,7 +93,8 @@ function configuracionDelCuerpo(body, db) {
 router.get('/', (req, res) => {
   const db = tenant.dbReal() || load();
   const lista = visibles(req, db).map((s) => publica(db, s));
-  return res.json({ sucursales: lista, total: lista.length, actual: req.sucursal_id || 1 });
+  const pagina = paginar(req, lista);
+  return res.json({ sucursales: pagina.filas, pagina: pagina.meta, total: lista.length, actual: req.sucursal_id || 1 });
 });
 
 router.get('/opciones', (req, res) => {

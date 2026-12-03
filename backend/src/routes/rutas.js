@@ -377,16 +377,27 @@ router.patch('/:id/paradas/:pedidoId/entrega', requireActividad('entregar'), all
   const b = req.body || {};
   const decision = b.decision === 'rechazada' ? 'rechazada' : 'confirmada';
   const ahora = new Date().toISOString();
+  // Validar los ítems primero: antes se subían firma/foto y solo después se
+  // descubría que la entrega era inválida.
+  const claves = ['pedidos', 'stock', 'lotes', 'movimientos'];
+  const copia = Object.fromEntries(claves.map((clave) => [clave, JSON.stringify(db[clave] || [])]));
+  let cambios = [];
+  try {
+    cambios = ajustarPedidoEntrega(db, pedido, b.items, ruta, req);
+  } catch (error) {
+    return res.status(400).json({ error: error.message });
+  }
   let firmaUrl = null;
   let fotoUrl = null;
   try {
     firmaUrl = await subirComprobante(b.firma, 'firma');
     fotoUrl = await subirComprobante(b.foto, 'entrega');
-  } catch (error) { return res.status(400).json({ error: error.message }); }
-  let cambios = [];
-  try {
-    cambios = ajustarPedidoEntrega(db, pedido, b.items, ruta, req);
   } catch (error) {
+    claves.forEach((clave) => {
+      const filas = JSON.parse(copia[clave]);
+      if (Array.isArray(db[clave])) { db[clave].length = 0; filas.forEach((f) => db[clave].push(f)); }
+      else db[clave] = filas;
+    });
     return res.status(400).json({ error: error.message });
   }
 

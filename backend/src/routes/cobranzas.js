@@ -2,6 +2,7 @@ const express = require('express');
 const { load } = require('../db');
 const { authRequired, allow } = require('../auth');
 const { pedidoResumen, rangoFechas, sincronizarCobros } = require('../services');
+const { buildIndices } = require('../indexes');
 const { save } = require('../db');
 const { round2, daysBetween, paginar } = require('../utils');
 
@@ -19,9 +20,10 @@ router.get('/', (req, res) => {
   const db = load();
   const { cliente_id, search, vencidas } = req.query;
   const rol = req.user.rol;
+  const indices = buildIndices(db);
   let pedidos = db.pedidos
     .filter((p) => p.saldo > 0 && p.estado !== 'cancelado')
-    .map((p) => pedidoResumen(db, p));
+    .map((p) => pedidoResumen(db, p, false, indices));
 
   if (rol === 'cobranzas') {
     pedidos = pedidos.filter((p) => Number(p.dias_vencido || 0) >= 60);

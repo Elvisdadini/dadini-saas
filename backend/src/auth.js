@@ -96,6 +96,7 @@ function authRequired(req, res, next) {
     const tenant = require('./tenant');
     return tenant.ejecutar(tenant.resolver(req), () => {
       req.db = require('./db').load();
+      req.indices = require('./indexes').buildIndices(req.db);
       req.sucursal_id = tenant.actual()?.sucursal_id || 1;
       return next();
     });

@@ -6,7 +6,7 @@ const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const config = require('./config');
 const syncRemote = require('./supabase-sync');
-const { init: initDb, load, save, base, motor, flush, cerrarStore } = require('./db');
+const { init: initDb, load, save, base, motor, flush, cerrarStore, estadoGuardado } = require('./db');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -36,6 +36,13 @@ app.use((req, res, next) => {
   if (req.method !== 'GET' && syncRemote.estaEnMantenimiento()) {
     return res.status(503).json({ error: 'Sistema restaurando datos. Intenta de nuevo en unos segundos.' });
   }
+  return next();
+});
+// Si una escritura automática falló, el cliente lo ve y avisa en vez de
+// seguir trabajando como si todo se hubiera guardado.
+app.use((req, res, next) => {
+  const error = estadoGuardado().ultimo_error;
+  if (error) res.setHeader('X-DADINI-DB-Error', encodeURIComponent(error));
   return next();
 });
 const limiteEstricto = rateLimit({

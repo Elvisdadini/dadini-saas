@@ -302,6 +302,7 @@ const PAGE_TITLES = {
 };
 
 let cacheResumen = { id: null, en: 0, data: null };
+let ultimoAvisoErrorGuardado = '';
 
 export default function Shell({ children }) {
   const { user, plan, branding, apk, refresh, logout, sucursales, sucursalId, cambiarSucursal } = useAuth();
@@ -366,6 +367,7 @@ export default function Shell({ children }) {
         toast(`${e.detail.errores.length} cambio(s) no se pudieron enviar: ${e.detail.errores[0].error}`, 'error');
       }
       if (e.detail?.enviadas) {
+        ultimoAvisoErrorGuardado = '';
         toast(`${e.detail.enviadas} cambio(s) enviados correctamente`);
         cacheResumen = { id: null, en: 0, data: null };
         api.get('/dashboard?periodo=7d').then((data) => {
@@ -379,6 +381,13 @@ export default function Shell({ children }) {
     window.addEventListener('dadini:cola', cola);
     window.addEventListener('dadini:sincronizando', progreso);
     window.addEventListener('dadini:sincronizado', terminado);
+    const errorGuardado = (evento) => {
+      const mensaje = evento.detail?.mensaje;
+      if (!mensaje || mensaje === ultimoAvisoErrorGuardado) return;
+      ultimoAvisoErrorGuardado = mensaje;
+      toast(`No se pudo guardar en el servidor: ${mensaje}`, 'error');
+    };
+    window.addEventListener('dadini:db-error', errorGuardado);
     actualizar();
     return () => {
       window.removeEventListener('online', online);
@@ -386,6 +395,7 @@ export default function Shell({ children }) {
       window.removeEventListener('dadini:cola', cola);
       window.removeEventListener('dadini:sincronizando', progreso);
       window.removeEventListener('dadini:sincronizado', terminado);
+      window.removeEventListener('dadini:db-error', errorGuardado);
     };
   }, [toast]);
 
@@ -786,16 +796,22 @@ function GlobalSearch({ user, puede, navigate }) {
   useEffect(() => { if (visible) inputRef.current?.focus(); }, [visible]);
 
   useEffect(() => {
-    if (!term.trim()) { setResults({ productos: [], clientes: [] }); return; }
+    if (!term.trim()) { setResults({ productos: [], clientes: [] }); return undefined; }
+    // Sin abort, una respuesta lenta de un término anterior podía sobrescribir
+    // los resultados del término actual.
+    const control = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
-        const calls = [api.get(`/productos?search=${encodeURIComponent(term)}`).catch(() => ({ productos: [] }))];
-        if (puede(user, 'clientes')) calls.push(api.get(`/clientes?search=${encodeURIComponent(term)}`).catch(() => ({ clientes: [] })));
+        const opciones = { signal: control.signal };
+        const calls = [api.get(`/productos?search=${encodeURIComponent(term)}`, opciones).catch(() => ({ productos: [] }))];
+        if (puede(user, 'clientes')) calls.push(api.get(`/clientes?search=${encodeURIComponent(term)}`, opciones).catch(() => ({ clientes: [] })));
         const [prod, cli] = await Promise.all(calls);
-        setResults({ productos: (prod.productos || []).slice(0, 4), clientes: (cli?.clientes || []).slice(0, 4) });
+        if (!control.signal.aborted) {
+          setResults({ productos: (prod.productos || []).slice(0, 4), clientes: (cli?.clientes || []).slice(0, 4) });
+        }
       } catch (error) { /* silencio */ }
     }, 250);
-    return () => window.clearTimeout(timer);
+    return () => { window.clearTimeout(timer); control.abort(); };
   }, [term, user, puede]);
 
   const go = (path) => { setOpen(false); setVisible(false); setTerm(''); navigate(path); };

@@ -3,14 +3,24 @@ const { load } = require('../db');
 const { authRequired, requirePermiso } = require('../auth');
 const { tienePermiso } = require('../permisos');
 const { reporte } = require('../services');
-const { toCSV } = require('../utils');
+const { toCSV, paginar } = require('../utils');
 
 const router = express.Router();
 router.use(authRequired, requirePermiso('reportes.ver'));
 
 router.get('/', (req, res) => {
   const db = load();
-  return res.json(reporte(db, req.query.desde, req.query.hasta, req));
+  const data = reporte(db, req.query.desde, req.query.hasta, req);
+  const productos = paginar(req, data.productos || []);
+  const clientes = paginar(req, data.clientes || []);
+  const vendedores = paginar(req, data.vendedores || []);
+  const porDia = paginar(req, data.por_dia || []);
+  return res.json({
+    ...data,
+    productos: productos.filas, clientes: clientes.filas,
+    vendedores: vendedores.filas, por_dia: porDia.filas,
+    pagina: { productos: productos.meta, clientes: clientes.meta, vendedores: vendedores.meta, por_dia: porDia.meta },
+  });
 });
 
 router.get('/export', (req, res) => {

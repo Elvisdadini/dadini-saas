@@ -1,7 +1,7 @@
 const express = require('express');
 const { load, save } = require('../db');
 const { authRequired, allow, hash } = require('../auth');
-const { nextId, audit, matches, num } = require('../utils');
+const { nextId, audit, matches, num, paginar } = require('../utils');
 const { vehiculoDeRepartidor, vehiculoLibre } = require('../asignacion-vehiculo');
 const { MODULOS, ACCIONES, PLANTILLAS, permisosPorRol, permisosPorPlantilla, normalizarPermisos } = require('../permisos');
 
@@ -104,8 +104,10 @@ router.get('/', (req, res) => {
   }));
   if (rol && rol !== 'todos') usuarios = usuarios.filter((u) => u.rol === rol);
   if (search) usuarios = usuarios.filter((u) => matches(`${u.nombre} ${u.email} ${u.cargo}`, search));
+  const pagina = paginar(req, usuarios.sort((a, b) => a.nombre.localeCompare(b.nombre)));
   return res.json({
-    usuarios: usuarios.sort((a, b) => a.nombre.localeCompare(b.nombre)),
+    usuarios: pagina.filas,
+    pagina: pagina.meta,
     roles: esDueno(req) ? ROLES : ROLES.filter((r) => r !== 'dueno'),
     plantillas: PLANTILLAS,
     modulos: MODULOS,

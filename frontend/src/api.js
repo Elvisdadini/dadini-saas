@@ -173,6 +173,12 @@ async function request(path, { method = 'GET', body, raw = false, signal } = {})
     }
     throw new Error('No se pudo conectar con el servidor. Verifica que la API esté encendida.');
   }
+  const errorGuardado = response.headers.get('x-dadini-db-error');
+  if (errorGuardado) {
+    window.dispatchEvent(new CustomEvent('dadini:db-error', {
+      detail: { mensaje: decodeURIComponent(errorGuardado) },
+    }));
+  }
   // Render puede responder 503 mientras despierta: equivale a estar sin red.
   if (response.status >= 503 && puedeEncolar(path, method)) {
     encolar(path, { method, body });
@@ -198,7 +204,7 @@ async function request(path, { method = 'GET', body, raw = false, signal } = {})
 }
 
 export const api = {
-  get: (path) => request(path),
+  get: (path, options = {}) => request(path, options),
   post: (path, body, options = {}) => request(path, { method: 'POST', body, ...options }),
   put: (path, body) => request(path, { method: 'PUT', body }),
   patch: (path, body) => request(path, { method: 'PATCH', body }),
