@@ -160,7 +160,7 @@ router.get('/', (req, res) => {
   rutas.forEach((r) => {
     const fila = entregasPorDia.get(r.fecha) || { fecha: r.fecha, paradas: 0, entregadas: 0, fallidas: 0, monto: 0 };
     (r.paradas || []).forEach((p) => {
-      const pedido = (db.pedidos || []).find((x) => x.id === Number(p.pedido_id));
+      const pedido = indices.pedidos.get(Number(p.pedido_id));
       paradas += 1;
       fila.paradas += 1;
       fila.monto = round2(fila.monto + Number(pedido?.total || 0));
@@ -207,7 +207,7 @@ router.get('/', (req, res) => {
     recientes: [...pagos].sort((a, b) => String(b.fecha).localeCompare(String(a.fecha))).slice(0, 12).map((p) => ({
       codigo: p.codigo || p.numero_comprobante || 'REC',
       cliente: nom(p.cliente_id, 'clientes'),
-      pedido_codigo: (db.pedidos || []).find((x) => x.id === Number(p.pedido_id))?.codigo || null,
+      pedido_codigo: indices.pedidos.get(Number(p.pedido_id))?.codigo || null,
       monto: Number(p.monto || 0), metodo: p.metodo,
       comprobante: p.numero_comprobante || p.codigo || null,
       fecha: fechaCorta(p.fecha),

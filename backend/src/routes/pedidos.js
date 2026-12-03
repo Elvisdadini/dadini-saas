@@ -458,6 +458,17 @@ router.patch('/:id/estado', allow('ventas', 'preventista', 'distribucion'), asyn
   if (!transiciones[pedido.estado]?.includes(estado)) {
     return res.status(400).json({ error: `No se puede pasar de "${pedido.estado}" a "${estado}".` });
   }
+  if (estado === 'cancelado') {
+    const esVendedor = horario.VENDEDORES.includes(req.user.rol);
+    if (esVendedor) {
+      const estadoHorario = horario.estadoVentas();
+      if (!estadoHorario.permitido) return res.status(403).json({ error: estadoHorario.motivo, horario: estadoHorario });
+      if (!horario.esPedidoDeHoy(pedido)) return res.status(403).json({ error: 'Solo puedes anular pedidos registrados hoy. Los pedidos de otros días los gestiona almacén o supervisión.' });
+      if (Number(pedido.vendedor_id || pedido.usuario_id) !== req.user.id) return res.status(403).json({ error: 'Este pedido pertenece a otro vendedor.' });
+    } else if (!tienePermiso(req.user, 'pedidos_editar', require('../tenant').dbReal())) {
+      return res.status(403).json({ error: 'Solo supervisión o administración puede cancelar pedidos.' });
+    }
+  }
   let firmaUrl = null;
   let fotoUrl = null;
   if (typeof firma === 'string' && firma.startsWith('data:image/')) {
@@ -469,15 +480,6 @@ router.patch('/:id/estado', allow('ventas', 'preventista', 'distribucion'), asyn
     catch (error) { return res.status(400).json({ error: error.message }); }
   }
   if (estado === 'cancelado') {
-    const esVendedor = horario.VENDEDORES.includes(req.user.rol);
-    if (esVendedor) {
-      const estadoHorario = horario.estadoVentas();
-      if (!estadoHorario.permitido) return res.status(403).json({ error: estadoHorario.motivo, horario: estadoHorario });
-      if (!horario.esPedidoDeHoy(pedido)) return res.status(403).json({ error: 'Solo puedes anular pedidos registrados hoy. Los pedidos de otros días los gestiona almacén o supervisión.' });
-      if (Number(pedido.vendedor_id || pedido.usuario_id) !== req.user.id) return res.status(403).json({ error: 'Este pedido pertenece a otro vendedor.' });
-    } else if (!tienePermiso(req.user, 'pedidos_editar', require('../tenant').dbReal())) {
-      return res.status(403).json({ error: 'Solo supervisión o administración puede cancelar pedidos.' });
-    }
     pedido.items.forEach((l) => {
       const movil = pedido.almacen_movil_id ? db.almacenes_moviles?.find((a) => a.id === pedido.almacen_movil_id) : null;
       const lotesGuardados = Array.isArray(l.lotes) && l.lotes.length ? l.lotes : [null];

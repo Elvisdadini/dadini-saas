@@ -146,7 +146,7 @@ router.get('/solicitudes-vencimiento', (req, res) => {
 
 router.post('/solicitudes-vencimiento', requirePermiso('kardex.solicitar_cambio'), (req, res) => {
   const db = load();
-  const lote = (db.lotes || []).find((l) => l.id === Number(req.body?.lote_id));
+  const lote = porId(db.lotes).get(Number(req.body?.lote_id));
   if (!lote) return res.status(404).json({ error: 'Lote no encontrado.' });
   const fecha = String(req.body?.fecha_solicitada || '').slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return res.status(400).json({ error: 'Indica una fecha válida.' });
@@ -177,12 +177,12 @@ router.post('/solicitudes-vencimiento', requirePermiso('kardex.solicitar_cambio'
 
 router.post('/solicitudes-vencimiento/:id/aprobar', requirePermiso('kardex.aprobar_cambio'), allow('admin', 'dueno'), (req, res) => {
   const db = load();
-  const solicitud = asegurarSolicitudes(db).find((s) => s.id === Number(req.params.id));
+  const solicitud = porId(asegurarSolicitudes(db)).get(Number(req.params.id));
   if (!solicitud) return res.status(404).json({ error: 'Solicitud no encontrada.' });
   if (solicitud.estado !== 'pendiente') return res.status(400).json({ error: 'La solicitud ya fue resuelta.' });
-  const supervisor = (db.usuarios || []).find((u) => u.id === Number(req.body?.supervisor_id));
+  const supervisor = porId(db.usuarios).get(Number(req.body?.supervisor_id));
   if (!supervisor) return res.status(400).json({ error: 'Selecciona el supervisor que verificará el cambio.' });
-  const lote = (db.lotes || []).find((l) => l.id === solicitud.lote_id);
+  const lote = porId(db.lotes).get(Number(solicitud.lote_id));
   if (!lote) return res.status(404).json({ error: 'El lote ya no existe.' });
   lote.fecha_vencimiento = solicitud.fecha_solicitada;
   lote.fecha_actualizada_en = new Date().toISOString();
@@ -198,7 +198,7 @@ router.post('/solicitudes-vencimiento/:id/aprobar', requirePermiso('kardex.aprob
 
 router.post('/solicitudes-vencimiento/:id/rechazar', requirePermiso('kardex.aprobar_cambio'), allow('admin', 'dueno'), (req, res) => {
   const db = load();
-  const solicitud = asegurarSolicitudes(db).find((s) => s.id === Number(req.params.id));
+  const solicitud = porId(asegurarSolicitudes(db)).get(Number(req.params.id));
   if (!solicitud) return res.status(404).json({ error: 'Solicitud no encontrada.' });
   if (solicitud.estado !== 'pendiente') return res.status(400).json({ error: 'La solicitud ya fue resuelta.' });
   solicitud.estado = 'rechazada';

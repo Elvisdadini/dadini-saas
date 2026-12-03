@@ -57,6 +57,7 @@ function buildIndices(db) {
   return {
     productosActivos: activos,
     clientes: porId(db.clientes),
+    pedidos: porId(db.pedidos),
     usuarios: porId(db.usuarios),
     almacenes: porId(db.almacenes),
     rutas: porId(db.rutas),

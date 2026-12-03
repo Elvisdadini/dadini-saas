@@ -60,9 +60,9 @@ router.get('/', (req, res) => {
     .sort((a, b) => new Date(b.fecha) - new Date(a.fecha))
     .slice(0, 25)
     .map((p) => {
-      const cliente = db.clientes.find((c) => c.id === p.cliente_id);
-      const pedido = db.pedidos.find((x) => x.id === p.pedido_id);
-      const usuario = db.usuarios.find((u) => u.id === p.usuario_id);
+      const cliente = indices.clientes.get(Number(p.cliente_id));
+      const pedido = indices.pedidos.get(Number(p.pedido_id));
+      const usuario = indices.usuarios.get(Number(p.usuario_id));
       return { ...p, cliente_nombre: cliente?.nombre || '—', pedido_codigo: pedido?.codigo || '—', usuario_nombre: usuario?.nombre || 'Sistema' };
     });
 
@@ -91,6 +91,7 @@ router.get('/', (req, res) => {
 
 router.get('/historial', (req, res) => {
   const db = load();
+  const indices = buildIndices(db);
   const [desde, hasta] = rangoFechas(req.query.desde, req.query.hasta);
   let pagos = db.pagos
     .filter((p) => p.fecha.slice(0, 10) >= desde && p.fecha.slice(0, 10) <= hasta);
@@ -99,8 +100,8 @@ router.get('/historial', (req, res) => {
   }
   pagos = pagos.sort((a, b) => new Date(b.fecha) - new Date(a.fecha))
     .map((p) => {
-      const cliente = db.clientes.find((c) => c.id === p.cliente_id);
-      const pedido = db.pedidos.find((x) => x.id === p.pedido_id);
+      const cliente = indices.clientes.get(Number(p.cliente_id));
+      const pedido = indices.pedidos.get(Number(p.pedido_id));
       return { ...p, cliente_nombre: cliente?.nombre || '—', pedido_codigo: pedido?.codigo || '—' };
     });
   return res.json({ pagos, total: round2(pagos.reduce((s, p) => s + p.monto, 0)), rango: { desde, hasta } });
@@ -110,12 +111,13 @@ router.get('/historial', (req, res) => {
 // enviado al cliente (el nombre del cliente abre dicho comprobante).
 router.get('/mis-cobros', (req, res) => {
   const db = load();
+  const indices = buildIndices(db);
   const pagos = db.pagos
     .filter((p) => p.usuario_id === req.user.id)
     .sort((a, b) => new Date(b.fecha) - new Date(a.fecha))
     .map((p) => {
-      const cliente = db.clientes.find((c) => c.id === p.cliente_id);
-      const pedido = db.pedidos.find((x) => x.id === p.pedido_id);
+      const cliente = indices.clientes.get(Number(p.cliente_id));
+      const pedido = indices.pedidos.get(Number(p.pedido_id));
       const mensaje = [...(db.mensajes_whatsapp || [])]
         .filter((m) => m.tipo === 'cobranza' && m.pedido_id === p.pedido_id && m.usuario_id === req.user.id)
         .sort((a, b) => new Date(b.fecha) - new Date(a.fecha))[0];
