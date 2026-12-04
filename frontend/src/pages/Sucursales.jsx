@@ -65,6 +65,7 @@ export default function Sucursales() {
   const [migrarForm, setMigrarForm] = useState({ origen_id: '', entidades: [] });
   const [importables, setImportables] = useState([]);
   const [eliminar, setEliminar] = useState(null);
+  const [invitacion, setInvitacion] = useState(null);
 
   const cargar = useCallback(async () => {
     setBusy(true);
@@ -118,7 +119,7 @@ export default function Sucursales() {
           ...form, admin: { ...form.admin, password: temporal }, migrar: form.migrar.origen_id ? form.migrar : null,
         });
         if (!r.ok) throw new Error(r.error);
-        toast(`Empresa ${r.sucursal?.nombre || ''} registrada. Contraseña del administrador: ${temporal}`, 'info');
+        setInvitacion({ ...(r.invitacion || { texto: `Usuario: ${r.administrador?.usuario}\nContraseña temporal: ${temporal}` }), empresa: r.sucursal?.nombre });
       } else {
         const r = await api.put(`/sucursales/${modal.id}`, form);
         if (!r.ok) throw new Error(r.error);
@@ -363,6 +364,18 @@ export default function Sucursales() {
         danger
         loading={busy}
       />
+
+      <Modal open={Boolean(invitacion)} onClose={() => setInvitacion(null)}
+        title={`Acceso listo para ${invitacion?.empresa || 'la empresa'}`}
+        subtitle="Copia el texto o envíalo por WhatsApp o correo. La contraseña es temporal y el administrador deberá cambiarla al ingresar."
+        footer={<button className="btn btn-primary" onClick={() => setInvitacion(null)}>Entendido</button>}>
+        <pre className="preview-box" style={{ whiteSpace: 'pre-wrap', fontSize: 12 }}>{invitacion?.texto}</pre>
+        <div className="inline mt-8" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <button className="btn btn-soft btn-sm" onClick={() => navigator.clipboard?.writeText(invitacion?.texto || '')}>Copiar texto</button>
+          {invitacion?.whatsapp && <a className="btn btn-outline btn-sm" href={invitacion.whatsapp} target="_blank" rel="noreferrer">Enviar por WhatsApp</a>}
+          {invitacion?.correo && <a className="btn btn-outline btn-sm" href={invitacion.correo}>Abrir correo</a>}
+        </div>
+      </Modal>
     </>
   );
 }

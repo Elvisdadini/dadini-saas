@@ -35,7 +35,8 @@ function respuestaLogin(db, req, user) {
     user: {
       id: user.id, nombre: user.nombre, email: user.email, usuario: user.usuario || null,
       rol: user.rol, cargo: user.cargo, telefono: user.telefono, whatsapp: user.whatsapp || null,
-      tiene_pin: Boolean(user.pin), permisos: require('../permisos').permisosUsuario(user, db),
+      tiene_pin: Boolean(user.pin), requiere_cambio: Boolean(user.requiere_cambio),
+      permisos: require('../permisos').permisosUsuario(user, db),
       repartidor_id: user.repartidor_id || null, vehiculo_id: user.vehiculo_id || null,
       ruta_venta: user.ruta_venta || null, zona_venta: user.zona_venta || null,
       dias_visita: user.dias_visita || [], distribuidor_id: user.repartidor_id || null,
@@ -209,6 +210,7 @@ router.put('/password', authRequired, (req, res) => {
   if (!compare(String(actual || ''), user.password)) return res.status(400).json({ error: 'La contraseña actual no es correcta.' });
   if (!nueva || String(nueva).length < 8) return res.status(400).json({ error: 'La nueva contraseña debe tener al menos 8 caracteres.' });
   user.password = hash(String(nueva));
+  user.requiere_cambio = false;
   audit(db, req, 'Contraseña actualizada', 'Usuarios', 'Cambió su contraseña de acceso');
   save();
   return res.json({ ok: true });

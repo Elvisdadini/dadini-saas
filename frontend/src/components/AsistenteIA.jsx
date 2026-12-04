@@ -126,14 +126,14 @@ export default function AsistenteIA({ pagina }) {
               <span className="ia-avatar"><Bot size={16} /></span>
               <div>
                 <strong>Asistente DADINI</strong>
-                <span className="small muted">{estado?.configurado ? `Activo · ${estado.modelo}` : 'Sin configurar'}</span>
+                <span className="small muted">{estado?.configurado ? `Activo · ${estado.modelo}` : 'Modo local · reglas del sistema'}</span>
               </div>
             </div>
             <button className="icon-btn" onClick={() => setAbierto(false)} aria-label="Cerrar asistente"><X size={16} /></button>
           </div>
 
           {estado && !estado.configurado && (
-            <div className="notice notice-warn ia-aviso"><AlertTriangle size={14} /> {estado.aviso}</div>
+            <div className="notice notice-info ia-aviso"><AlertTriangle size={14} /> Modo local activo: responde con reglas y datos reales del sistema. {estado.aviso}</div>
           )}
 
           {alertas.length > 0 && (

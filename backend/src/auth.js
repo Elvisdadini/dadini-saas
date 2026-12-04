@@ -78,8 +78,19 @@ function authRequired(req, res, next) {
       modulos: require('./empresas').modulosDe(real, user),
       sucursal_id: Number(user.sucursal_id || 1),
       bloqueos: user.bloqueos || null,
+      requiere_cambio: Boolean(user.requiere_cambio),
     };
     req.db = real;
+    // Credencial temporal: solo se permite cambiar la clave (y leer el perfil)
+    // hasta que el usuario la reemplace. El resto de escrituras se bloquea.
+    if (user.requiere_cambio && req.method !== 'GET') {
+      const destino = String(req.originalUrl || '').split('?')[0];
+      const permitidas = ['/api/auth/password', '/api/auth/perfil', '/api/auth/2fa/iniciar',
+        '/api/auth/2fa/verificar', '/api/auth/2fa/confirmar', '/api/auth/2fa/desactivar'];
+      if (!permitidas.includes(destino)) {
+        return res.status(403).json({ error: 'Debes cambiar tu contraseña temporal antes de continuar.', requiere_cambio: true });
+      }
+    }
     // La empresa solo puede usar el sistema durante la vigencia contratada.
     if (user.rol !== 'dueno') {
       const sucursal = (real.sucursales || []).find((s) => Number(s.id) === Number(user.sucursal_id || 1));

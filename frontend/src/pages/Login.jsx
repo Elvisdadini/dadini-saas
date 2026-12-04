@@ -3,11 +3,13 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, CheckCircle2, Eye, EyeOff, Loader2, Lock, ShieldCheck, Smartphone, Truck, UserRound, Wallet } from 'lucide-react';
 import { api } from '../api';
 import { useAuth } from '../auth';
+import { useToast } from '../ui';
 
 const CLAVE_USUARIO = 'dadini_usuario';
 
 export default function LoginPage() {
-  const { user, login, verificar2FA, cancelar2FA, desafio2fa, loading: authLoading } = useAuth();
+  const { user, login, verificar2FA, cancelar2FA, desafio2fa, loading: authLoading, refresh } = useAuth();
+  const toast = useToast();
   const navigate = useNavigate();
   const location = useLocation();
   const [identificador, setIdentificador] = useState('');
@@ -20,6 +22,10 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [codigo2fa, setCodigo2fa] = useState('');
   const [creadoPor, setCreadoPor] = useState('Creado por DADINI S STORE');
+  const [claveActual, setClaveActual] = useState('');
+  const [claveNueva, setClaveNueva] = useState('');
+  const [claveRep, setClaveRep] = useState('');
+  const [cambiando, setCambiando] = useState(false);
 
   useEffect(() => {
     const guardado = localStorage.getItem(CLAVE_USUARIO);
@@ -28,7 +34,7 @@ export default function LoginPage() {
   }, []);
 
   useEffect(() => {
-    if (!authLoading && user) navigate('/', { replace: true });
+    if (!authLoading && user && !user.requiere_cambio) navigate('/', { replace: true });
   }, [user, authLoading, navigate]);
 
   const finalizarIngreso = () => {
@@ -66,6 +72,22 @@ export default function LoginPage() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const cambiarClave = async (evento) => {
+    evento.preventDefault();
+    setError('');
+    if (claveNueva.length < 8) return setError('La nueva contraseña debe tener al menos 8 caracteres.');
+    if (claveNueva !== claveRep) return setError('Las contraseñas nuevas no coinciden.');
+    setCambiando(true);
+    try {
+      await api.put('/auth/password', { actual: claveActual, nueva: claveNueva });
+      await refresh();
+      toast('Contraseña actualizada. Ya puedes ingresar al panel.');
+      navigate('/', { replace: true });
+    } catch (err) {
+      setError(err.message);
+    } finally { setCambiando(false); }
   };
 
   const volver = () => {
@@ -125,7 +147,25 @@ export default function LoginPage() {
 
           {error && <div className="notice notice-danger" style={{ marginBottom: 14 }}><Lock size={15} /> {error}</div>}
 
-          {desafio2fa ? (
+          {user?.requiere_cambio ? (
+            <form onSubmit={cambiarClave}>
+              <div className="notice notice-warn" style={{ marginBottom: 14 }}>
+                <Lock size={15} />
+                <span>Tu contraseña es temporal. Cámbiala para continuar.</span>
+              </div>
+              <div className="field">
+                <label>Contraseña temporal</label>
+                <input className="input" type="password" autoComplete="current-password" value={claveActual} onChange={(e) => setClaveActual(e.target.value)} />
+              </div>
+              <div className="field-row">
+                <div className="field"><label>Nueva contraseña</label><input className="input" type="password" autoComplete="new-password" value={claveNueva} onChange={(e) => setClaveNueva(e.target.value)} /></div>
+                <div className="field"><label>Repetir contraseña</label><input className="input" type="password" autoComplete="new-password" value={claveRep} onChange={(e) => setClaveRep(e.target.value)} /></div>
+              </div>
+              <button type="submit" className="btn btn-primary btn-lg btn-block" style={{ marginTop: 6 }} disabled={cambiando}>
+                {cambiando ? <><Loader2 size={17} className="spin" /> Guardando…</> : 'Cambiar contraseña'}
+              </button>
+            </form>
+          ) : desafio2fa ? (
             <form onSubmit={(e) => { e.preventDefault(); verificar(); }}>
               <div className="notice notice-info" style={{ marginBottom: 14 }}>
                 <Smartphone size={15} />
@@ -174,7 +214,10 @@ export default function LoginPage() {
             </form>
           )}
 
-          <p className="login-legal">Solo personal autorizado de DADINI. Las actividades quedan registradas en la auditoría del sistema.</p>
+          <p className="login-legal">
+            Solo personal autorizado de DADINI. Las actividades quedan registradas en la auditoría del sistema.
+            <br /><a href="/landing/" style={{ fontSize: 11 }}>Conoce DADINI SaaS y prueba 15 días gratis</a>
+          </p>
         </div>
       </section>
     </div>

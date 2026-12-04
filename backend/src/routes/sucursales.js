@@ -4,6 +4,7 @@ const { authRequired, allow, requirePermiso, soloDueno } = require('../auth');
 const { audit, nextId, round2, paginar } = require('../utils');
 const tenant = require('../tenant');
 const empresas = require('../empresas');
+const invitaciones = require('../invitaciones');
 const { permisosPorRol } = require('../permisos');
 
 const router = express.Router();
@@ -171,9 +172,10 @@ router.post('/alta-empresa', requirePermiso('sucursales.crear'), (req, res) => {
     nombre: nombreAdmin, email: emailAdmin, usuario: usuarioAdmin, rol: 'admin',
     cargo: 'Administrador de la empresa', telefono: String(admin.telefono || ''),
     whatsapp: String(admin.whatsapp || ''),
-    password: bcrypt.hashSync(String(admin.password || 'Dadini2026!'), 10),
+    password: bcrypt.hashSync(String(admin.password || require('crypto').randomBytes(9).toString('base64url')), 10),
     pin: admin.pin ? bcrypt.hashSync(String(admin.pin), 10) : null,
     activo: true, sucursal_id: idSucursal,
+    requiere_cambio: true,
     permisos: empresas.permisosParaModulos(cfg.modulos),
     plantilla_permisos: null,
     bloqueos: null,
@@ -194,7 +196,19 @@ router.post('/alta-empresa', requirePermiso('sucursales.crear'), (req, res) => {
   audit(db, req, 'Empresa registrada por el dueño', 'Sucursales', `${sucursal.codigo} · ${empresa.nombre}`);
   save();
   const { password, pin, ...seguro } = adminUser;
-  return res.status(201).json({ ok: true, empresa, sucursal: publica(real, sucursal), administrador: seguro, migrado });
+  const urlBase = `${String(req.get('x-forwarded-proto') || req.protocol).split(',')[0]}://${req.get('host')}`;
+  const texto = invitaciones.textoInvitacion({
+    nombre: nombreAdmin, usuario: usuarioAdmin, password, email: emailAdmin,
+    telefono: admin.telefono || admin.whatsapp, empresa: empresa.nombre, url: urlBase,
+  });
+  return res.status(201).json({
+    ok: true, empresa, sucursal: publica(real, sucursal), administrador: seguro, migrado,
+    invitacion: {
+      texto,
+      whatsapp: invitaciones.urlWhatsApp(admin.telefono || admin.whatsapp, texto),
+      correo: invitaciones.urlCorreo(emailAdmin, texto),
+    },
+  });
 });
 
 router.post('/', requirePermiso('sucursales.crear'), (req, res) => {

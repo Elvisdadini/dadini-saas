@@ -181,6 +181,7 @@ router.post('/', (req, res) => {
     bloqueado_en: null,
     activo: true,
     password: hash(temporal),
+    requiere_cambio: !password,
     pin: pin ? hash(String(pin)) : null,
     created_at: new Date().toISOString(),
     ultimo_acceso: null,
@@ -297,6 +298,7 @@ router.post('/:id/password', (req, res) => {
   const nueva = req.body?.password || 'Dadini2026!';
   if (String(nueva).length < 8) return res.status(400).json({ error: 'La contraseña debe tener al menos 8 caracteres.' });
   user.password = hash(String(nueva));
+  user.requiere_cambio = true;
   audit(db, req, 'Contraseña restablecida', 'Usuarios', `Se restableció el acceso de ${user.nombre}`);
   save();
   return res.json({ ok: true, temporal: nueva });
