@@ -172,7 +172,7 @@ export default function Cobranzas() {
         precision: ubicacionFinal?.precision,
       });
       setUltimoComprobante({ pago: respuesta.pago, pedido: respuesta.pedido || selected });
-      toast(`Cobro registrado para ${selected.codigo}. Envía el comprobante al WhatsApp del cliente.`);
+      toast.exito(`Cobro registrado para ${selected.codigo}`, 'El saldo quedó actualizado y el comprobante está listo para enviar por WhatsApp.');
       cargar();
       cargarVisitas();
     } catch (error) {

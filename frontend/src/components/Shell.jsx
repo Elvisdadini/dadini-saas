@@ -5,7 +5,7 @@ import {
   MapPin, Package, PackageCheck, Search, Settings, ShoppingCart, Truck, Users, Wallet, X, UserRound, Lock,
   FileText, ArrowUpRight, CheckCircle2, AlertTriangle, RefreshCw, Crosshair, WifiOff, CloudUpload, MessageCircle, HeartHandshake, Moon, Sun,
 } from 'lucide-react';
-import { api, contarCola, reenviarCola } from '../api';
+import { api, contarCola, descartarColaItem, listarCola, reenviarCola } from '../api';
 import { useAuth, puede, ROL_LABEL } from '../auth';
 import { esApk } from '../imagen';
 import { Avatar, Badge, Modal, useToast } from '../ui';
@@ -88,7 +88,7 @@ const NAV = [
 // Usa exactamente el mismo NAV y la misma función puede(): ningún módulo
 // aparece si el administrador no lo autorizó. Los datos siguen viniendo de la
 // API, que filtra por sucursal/empresa, así una empresa nunca ve otra.
-function MovilHub({ children, user, navegar, cerrarSesion, notificaciones, abrirNotificacion, marcarLeidas, miEmpresa, sucursales, sucursalId, cambiarSucursal, pendientes, rutasActivas, vencidas, rutaActual, abrirMenu, setAbrirMenu, ventasPeriodo, enLinea, colaPendiente, sincronizando, reenviarCola, apk, hayApkNueva }) {
+function MovilHub({ children, user, navegar, cerrarSesion, notificaciones, abrirNotificacion, marcarLeidas, miEmpresa, sucursales, sucursalId, cambiarSucursal, pendientes, rutasActivas, vencidas, rutaActual, abrirMenu, setAbrirMenu, ventasPeriodo, enLinea, colaPendiente, sincronizando, reenviarCola, apk, hayApkNueva, verPendientes }) {
   const [busqueda, setBusqueda] = useState('');
   const [notifAbierta, setNotifAbierta] = useState(false);
   const [perfilAbierto, setPerfilAbierto] = useState(false);
@@ -132,7 +132,10 @@ function MovilHub({ children, user, navegar, cerrarSesion, notificaciones, abrir
               : sincronizando ? `Enviando cambios ${sincronizando.actual}/${sincronizando.total}…`
                 : `${colaPendiente} cambio(s) pendiente(s)`}
           </span>
-          {enLinea && colaPendiente > 0 && !sincronizando && <button className="btn btn-sm" onClick={() => reenviarCola()}>Reenviar ahora</button>}
+          {enLinea && colaPendiente > 0 && !sincronizando && <>
+            <button className="btn btn-sm" onClick={verPendientes}>Ver pendientes</button>
+            <button className="btn btn-sm" onClick={() => reenviarCola()}>Reenviar ahora</button>
+          </>}
         </div>
       )}
       {hayApkNueva && apk?.url && (
@@ -320,6 +323,8 @@ export default function Shell({ children }) {
   const [notifOpen, setNotifOpen] = useState(false);
   const [abrirMenu, setAbrirMenu] = useState(false);
   const [hayApkNueva, setHayApkNueva] = useState(false);
+  const [colaAbierta, setColaAbierta] = useState(false);
+  const [colaDetalle, setColaDetalle] = useState([]);
   const esMovilAhora = () => typeof window !== 'undefined' && (
     !new URLSearchParams(window.location.search).has('escritorio')
     && (/DadiniSaasApp|Android|iPhone|iPad/i.test(navigator.userAgent)
@@ -544,6 +549,7 @@ export default function Shell({ children }) {
         reenviarCola={reenviarCola}
         apk={apk}
         hayApkNueva={hayApkNueva}
+        verPendientes={() => { setColaDetalle(listarCola()); setColaAbierta(true); }}
       />
     );
   }
@@ -573,7 +579,10 @@ export default function Shell({ children }) {
                 : `${colaPendiente} cambio(s) pendiente(s) de enviar`}
           </span>
           {enLinea && colaPendiente > 0 && !sincronizando && (
-            <button className="btn btn-sm" onClick={() => reenviarCola()}>Reenviar ahora</button>
+            <>
+              <button className="btn btn-sm" onClick={() => { setColaDetalle(listarCola()); setColaAbierta(true); }}>Ver pendientes</button>
+              <button className="btn btn-sm" onClick={() => reenviarCola()}>Reenviar ahora</button>
+            </>
           )}
         </div>
       )}
@@ -762,6 +771,34 @@ export default function Shell({ children }) {
           </>
         )}
       </Modal>
+
+      <Modal
+        open={colaAbierta}
+        onClose={() => setColaAbierta(false)}
+        title="Cambios pendientes de enviar"
+        subtitle="Cada cambio se reenvía solo al volver la red. También puedes reenviar o descartar uno."
+        size="md"
+        footer={<>
+          <button className="btn btn-ghost" onClick={() => setColaAbierta(false)}>Cerrar</button>
+          <button className="btn btn-primary" onClick={() => { reenviarCola(); setColaDetalle(listarCola()); }} disabled={!colaDetalle.length}>Reenviar ahora</button>
+        </>}
+      >
+        {!colaDetalle.length && <p className="small muted">No hay cambios pendientes.</p>}
+        {colaDetalle.map((item) => (
+          <div className="info-row" key={item.id}>
+            <span>
+              <Badge tone="amber">{item.method}</Badge> {item.path}
+              <small className="cell-sub">Guardado: {new Date(item.createdAt).toLocaleString('es-BO')} · intentos: {item.intentos}</small>
+            </span>
+            <button className="icon-btn" title="Descartar este cambio" onClick={() => {
+              descartarColaItem(item.id);
+              setColaDetalle(listarCola());
+              toast('Cambio descartado.', 'info');
+            }}><Trash2 size={13} color="var(--red)" /></button>
+          </div>
+        ))}
+      </Modal>
+
       <Onboarding />
     </div>
   );

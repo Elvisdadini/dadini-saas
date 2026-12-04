@@ -159,10 +159,11 @@ app.use((error, req, res, next) => {
   const requestId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
   console.error(`[api][${requestId}]`, error);
   const publico = error.status || error.statusCode || 500;
-  const mensaje = config.nodeEnv === 'production'
+  const mensaje = config.nodeEnv === 'production' && publico >= 500
     ? 'Error interno del servidor. Intenta de nuevo o contacta al administrador.'
     : (error.message || 'Error interno del servidor.');
-  res.status(publico).json({ error: mensaje, request_id: requestId });
+  const aviso = require('./avisos').detallar(publico, mensaje);
+  res.status(publico).json({ error: mensaje, request_id: requestId, ...aviso });
 });
 
 async function arrancar() {

@@ -2,32 +2,66 @@ import { createContext, useCallback, useContext, useEffect, useId, useRef, useSt
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { puede, useAuth } from './auth';
-import { AlertTriangle, Check, Info, Loader2, X } from 'lucide-react';
+import { AlertTriangle, Check, Clock3, Info, Loader2, X } from 'lucide-react';
+import { avisoDeError, detallarAviso } from './avisos';
 
 const ToastContext = createContext(null);
 
 export function ToastProvider({ children }) {
   const [items, setItems] = useState([]);
+  const navigate = useNavigate();
 
   const dismiss = useCallback((id) => setItems((prev) => prev.filter((t) => t.id !== id)), []);
 
-  const toast = useCallback((message, tone = 'success') => {
+  const toast = useCallback((mensaje, tono = 'success') => {
+    let aviso;
+    if (mensaje instanceof Error) {
+      aviso = { ...avisoDeError(mensaje), tipo: mensaje.aviso?.tipo || 'error' };
+    } else if (mensaje && typeof mensaje === 'object') {
+      aviso = {
+        tipo: mensaje.tipo || 'info', titulo: mensaje.titulo || 'Aviso',
+        causa: mensaje.causa || '', solucion: mensaje.solucion || '', accion: mensaje.accion || null,
+      };
+    } else {
+      const texto = String(mensaje || '');
+      const detalle = tono === 'error' ? detallarAviso(0, texto) : null;
+      aviso = detalle && detalle.codigo !== 'ERROR'
+        ? { ...detalle, tipo: 'error' }
+        : { tipo: tono, titulo: texto, causa: '', solucion: '', accion: null };
+    }
     const id = `${Date.now()}-${Math.random()}`;
-    setItems((prev) => [...prev, { id, message, tone }]);
-    window.setTimeout(() => dismiss(id), 4200);
+    setItems((prev) => [...prev, { id, aviso }]);
+    window.setTimeout(() => dismiss(id), aviso.tipo === 'pendiente' ? 7000 : 5200);
   }, [dismiss]);
+
+  toast.error = (error) => toast(error);
+  toast.exito = (titulo, detalle, accion) => toast({ tipo: 'exito', titulo, causa: detalle || '', accion });
+  toast.pendiente = (titulo, detalle, accion) => toast({
+    tipo: 'pendiente', titulo, causa: detalle || '', solucion: 'Se enviará automáticamente al volver la red.', accion,
+  });
 
   return (
     <ToastContext.Provider value={toast}>
       {children}
       <div className="toast-stack" aria-live="polite" aria-atomic="false">
-        {items.map((item) => (
-          <div key={item.id} className={`toast toast-${item.tone}`}>
+        {items.map(({ id, aviso }) => (
+          <div key={id} className={`toast toast-${aviso.tipo}`} role="status">
             <span className="toast-icon">
-              {item.tone === 'error' ? <AlertTriangle size={17} /> : item.tone === 'info' ? <Info size={17} /> : <Check size={17} />}
+              {aviso.tipo === 'error' ? <AlertTriangle size={17} />
+                : aviso.tipo === 'pendiente' ? <Clock3 size={17} />
+                  : aviso.tipo === 'info' ? <Info size={17} /> : <Check size={17} />}
             </span>
-            <p>{item.message}</p>
-            <button onClick={() => dismiss(item.id)} aria-label="Cerrar"><X size={14} /></button>
+            <div className="toast-cuerpo">
+              <strong>{aviso.titulo}</strong>
+              {aviso.causa && aviso.causa !== aviso.titulo && <p>{aviso.causa}</p>}
+              {aviso.solucion && <small className="toast-solucion">Solución: {aviso.solucion}</small>}
+              {aviso.accion?.ruta && (
+                <button className="btn btn-sm btn-soft mt-8" onClick={() => {
+                  navigate(aviso.accion.ruta); dismiss(id);
+                }}>{aviso.accion.label || 'Ir al módulo'}</button>
+              )}
+            </div>
+            <button onClick={() => dismiss(id)} aria-label="Cerrar"><X size={14} /></button>
           </div>
         ))}
       </div>

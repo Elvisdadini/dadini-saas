@@ -759,6 +759,12 @@ Para producción: definir `JWT_SECRET`, `CORS_ORIGIN`, credenciales Supabase, se
 - Código de la app y script de compilación en `android/`; llave de firma en `android/dadini-app/signing/` (no versionada).
 - Se publica automáticamente como APK por defecto y está disponible en **Marca y APK** para descargar o compartir por WhatsApp.
 
+### Avisos precisos (error, éxito y pendiente)
+
+- Los errores de API devuelven `codigo`, `titulo`, `causa`, `solucion` y `ruta`; el frontend los muestra en un toast con la acción para resolverlos (ej. permisos → Roles y permisos, stock → Inventario, sesión → Login).
+- Los éxitos informan el registro creado y el siguiente paso (ej. venta → Ver pedido; cobro → comprobante listo).
+- Los cambios sin conexión se listan en **Ver pendientes** con método, ruta, fecha e intentos; se pueden reenviar o descartar uno por uno.
+
 ### Landing pública y contacto comercial
 
 - Landing en `/landing/` con video demo, capturas, planes, contratos, términos/privacidad y CTA de prueba gratuita de 15 días.

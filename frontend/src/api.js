@@ -1,3 +1,5 @@
+import { detallarAviso } from './avisos';
+
 const BASE = import.meta.env.VITE_API_URL || '/api';
 const TOKEN_KEY = 'dadini_token';
 const COLA_KEY = 'dadini_cola_offline';
@@ -38,6 +40,29 @@ function guardarCola(items) {
 
 export function contarCola() {
   return leerCola().length;
+}
+
+export function listarCola() {
+  return leerCola().map(({ id, method, path, createdAt, intentos }) => ({
+    id, method, path, createdAt, intentos: intentos || 0,
+  }));
+}
+
+export function descartarColaItem(id) {
+  guardarCola(leerCola().filter((item) => item.id !== id));
+}
+
+function fallo(status, mensaje, datos = {}, tipo = 'error') {
+  const error = new Error(mensaje);
+  error.status = status;
+  error.aviso = datos.codigo
+    ? {
+      codigo: datos.codigo, titulo: datos.titulo || detallarAviso(status, mensaje).titulo,
+      causa: datos.causa || mensaje, solucion: datos.solucion || detallarAviso(status, mensaje).solucion,
+      ruta: datos.ruta || null, tipo,
+    }
+    : { ...detallarAviso(status, mensaje), tipo };
+  return error;
 }
 
 function sinConexion() {
@@ -169,9 +194,9 @@ async function request(path, { method = 'GET', body, raw = false, signal } = {})
   } catch (error) {
     if (puedeEncolar(path, method)) {
       encolar(path, { method, body });
-      throw new Error('Sin conexión: el cambio quedó guardado y se enviará automáticamente al volver la red.');
+      throw fallo(0, 'Sin conexión: el cambio quedó guardado y se enviará automáticamente al volver la red.', {}, 'pendiente');
     }
-    throw new Error('No se pudo conectar con el servidor. Verifica que la API esté encendida.');
+    throw fallo(0, 'No se pudo conectar con el servidor. Verifica que la API esté encendida.');
   }
   const errorGuardado = response.headers.get('x-dadini-db-error');
   if (errorGuardado) {
@@ -182,7 +207,7 @@ async function request(path, { method = 'GET', body, raw = false, signal } = {})
   // Render puede responder 503 mientras despierta: equivale a estar sin red.
   if (response.status >= 503 && puedeEncolar(path, method)) {
     encolar(path, { method, body });
-    throw new Error('El servidor está despertando. El cambio quedó guardado y se enviará automáticamente.');
+    throw fallo(response.status, 'El servidor está despertando. El cambio quedó guardado y se enviará automáticamente.', {}, 'pendiente');
   }
   if (response.status === 401) {
     setToken(null);
@@ -190,13 +215,14 @@ async function request(path, { method = 'GET', body, raw = false, signal } = {})
   }
   if (!response.ok) {
     let message = `Error ${response.status}`;
+    let datos = {};
     try {
-      const data = await response.json();
-      message = data.error || message;
+      datos = await response.json();
+      message = datos.error || message;
     } catch (error) {
       message = response.statusText || message;
     }
-    throw new Error(message);
+    throw fallo(response.status, message, datos);
   }
   if (raw) return response;
   if (response.status === 204) return null;

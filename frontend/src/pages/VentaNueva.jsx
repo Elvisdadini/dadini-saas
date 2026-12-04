@@ -391,9 +391,18 @@ export default function VentaNueva() {
         catch (error) { return toast(`Geocerca activa: ${error.message}`, 'error'); }
       }
       const distancia = distanciaMetros(ubicacionFinal, cliente);
-      if (distancia === null) return toast('El cliente no tiene ubicación registrada; no se puede validar la geocerca.', 'error');
+      if (distancia === null) return toast({
+        tipo: 'error', titulo: 'Cliente sin ubicación',
+        causa: 'No se puede validar la geocerca porque el cliente no tiene coordenadas.',
+        solucion: 'Actualiza la dirección y coordenadas del cliente, o desactiva la geocerca para esta venta.',
+        accion: { label: 'Ir a clientes', ruta: '/clientes' },
+      });
       if (distancia > geocerca.radio_m) {
-        return toast(`Estás a ${distancia} m del cliente. El límite es ${geocerca.radio_m} m; no se puede registrar la venta.`, 'error');
+        return toast({
+          tipo: 'error', titulo: 'Fuera de la geocerca',
+          causa: `Estás a ${distancia} m del cliente; el límite es ${geocerca.radio_m} m.`,
+          solucion: 'Acércate al cliente o pide al administrador que amplíe el radio de la geocerca.',
+        });
       }
     }
     setSaving(true);
@@ -421,7 +430,9 @@ export default function VentaNueva() {
         prevenir: user?.rol === 'preventista',
         items: lineas.map((l) => ({ producto_id: l.producto.id, cantidad: l.cantidad })),
       });
-      toast(`Venta ${data.pedido.codigo} registrada · lista para otra venta`);
+      toast.exito(`Venta ${data.pedido.codigo} registrada`, 'El carrito se limpió y el comprobante está listo para imprimir o compartir.', {
+        label: 'Ver pedido', ruta: `/ventas/${data.pedido.id}`,
+      });
       setUltimaVenta(data.pedido);
       setTelComprobante(data.pedido.whatsapp_cliente || cliente?.whatsapp || cliente?.telefono || '');
       // El carrito se limpia de inmediato: la siguiente venta no espera a la red.
