@@ -345,7 +345,7 @@ export default function Sucursales() {
         footer={<><button className="btn btn-ghost" onClick={() => setMigrar(null)}>Cancelar</button><button className="btn btn-primary" onClick={ejecutarMigrar} disabled={busy || !migrarForm.entidades.length}>{busy ? 'Migrando…' : 'Migrar seleccionados'}</button></>}
       >
         <div className="form-stack">
-          <div className="notice notice-info"><Layers size={15} /> Los registros se copian con nuevos IDs y quedan aislados en la empresa destino. Incluye listas de precios, imágenes de productos y geocercas de zonas.</div>
+          <div className="notice notice-info"><Layers size={15} /> Selecciona solo lo necesario: los registros se copian con nuevos IDs y quedan aislados en la empresa destino. Las dependencias se incluyen solas: listas de precios → categorías de clientes, imágenes → productos, geocercas → zonas.</div>
           <div className="field"><label>Empresa origen</label><select className="select" value={migrarForm.origen_id} onChange={async (e) => { const id = e.target.value; setMigrarForm({ ...migrarForm, origen_id: id, entidades: [] }); await cargarImportables(id); }}>
             {(datos?.sucursales || []).filter((s) => s.id !== migrar?.id).map((s) => <option key={s.id} value={s.id}>{s.nombre} · {s.empresa || ''}</option>)}
           </select></div>

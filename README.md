@@ -759,6 +759,12 @@ Para producción: definir `JWT_SECRET`, `CORS_ORIGIN`, credenciales Supabase, se
 - Código de la app y script de compilación en `android/`; llave de firma en `android/dadini-app/signing/` (no versionada).
 - Se publica automáticamente como APK por defecto y está disponible en **Marca y APK** para descargar o compartir por WhatsApp.
 
+### Landing pública y contacto comercial
+
+- Landing en `/landing/` con video demo, capturas, planes, contratos, términos/privacidad y CTA de prueba gratuita de 15 días.
+- WhatsApp comercial: **+591 77954683** (`https://wa.me/59177954683`). El número se usa solo en la landing y en los términos; los envíos internos siguen usando el WhatsApp del destinatario de cada registro.
+- Las empresas ya creadas conservan sus datos: el alta de una empresa nueva es aislada y ofrece **migración selectiva** (origen + entidades elegidas; las dependencias se incluyen automáticamente).
+
 ### Entorno migrado
 - Proyecto Supabase: **DADINI Producción** (plan Free, región `us-west-2`), tabla `saas_snapshots` creada con RLS y grant a `service_role`.
 - Snapshot verificado: `empresa_id = dadini-principal`, payload con la empresa DADINI y todos los módulos.

@@ -451,3 +451,5 @@ router.post('/:id/importar', requirePermiso('sucursales.migrar'), (req, res) => 
 });
 
 module.exports = router;
+module.exports.migrarDatos = migrarDatos;
+module.exports.filasImportables = filasImportables;
