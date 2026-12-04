@@ -33,15 +33,15 @@ small{color:var(--muted)}
   <div><strong>DADINI SaaS</strong><br><span>Gestión integral para tiendas y distribuidoras · Bolivia</span></div>
   <div class="acciones">
     <a class="btn sec" href="#demo">Ver demo</a>
-    <a class="btn" href="https://wa.me/59177954683?text=Hola%20DADINI%2C%20quiero%20probar%20el%20sistema%2015%20d%C3%ADas.">Pedir prueba gratis</a>
+    <a class="btn" href="https://wa.me/59177954683?text=Hola%20DADINI%2C%20quiero%20probar%20el%20sistema%2015%20d%C3%ADas." data-cta>Pedir prueba gratis</a>
   </div>
 </header>
 
 <section class="hero">
-  <h1>Todo tu negocio, en un solo <em>lugar.</em></h1>
-  <p>Ventas, rutas, entregas, cobranzas, inventario y contabilidad conectados en tiempo real. Web y app móvil con la misma información y permisos por rol.</p>
+  <h1 id="hero-titulo">Todo tu negocio, en un solo <em>lugar.</em></h1>
+  <p id="hero-subtitulo">Ventas, rutas, entregas, cobranzas, inventario y contabilidad conectados en tiempo real. Web y app móvil con la misma información y permisos por rol.</p>
   <div class="acciones">
-    <a class="btn" href="https://wa.me/59177954683?text=Quiero%20la%20prueba%20gratuita%20de%20DADINI%20SaaS">Empezar 15 días gratis</a>
+    <a class="btn" id="hero-cta" href="https://wa.me/59177954683?text=Quiero%20la%20prueba%20gratuita%20de%20DADINI%20SaaS" data-cta data-cta-texto>Empezar 15 días gratis</a>
     <a class="btn sec" href="Plan_Precios_y_Prueba.md">Ver planes y contratos</a>
   </div>
   <p><small>Sin tarjeta de crédito · Migra tus clientes y zonas desde Excel</small></p>
@@ -50,12 +50,12 @@ small{color:var(--muted)}
 <section class="demo" id="demo">
   <h2>Mira cómo funciona en 40 segundos</h2>
   <video controls preload="metadata" poster="banner-ventas.svg">
-    <source src="demo.webm" type="video/webm">
+    <source id="demo-video" src="demo.webm" type="video/webm">
     Tu navegador no puede reproducir el video. <a href="demo.webm">Descárgalo aquí</a>.
   </video>
 </section>
 
-<section class="banners">
+<section class="banners" id="banners">
   <img src="banner-ventas.svg" alt="Ventas y punto de venta">
   <img src="banner-distribucion.svg" alt="Distribución y rutas">
   <img src="banner-reportes.svg" alt="Reportes y tableros">
@@ -71,15 +71,17 @@ small{color:var(--muted)}
   </div>
 </section>
 
-<section class="planes">
+<section class="planes" id="planes">
   <div class="card"><h3>Inicial</h3><div class="precio">Bs 350/mes</div><p>O Bs 3.500/año · 10 usuarios</p><ul><li>Ventas y clientes</li><li>Inventario</li><li>Mi reporte</li></ul></div>
   <div class="card recomendada"><h3>Profesional</h3><div class="precio">Bs 700/mes</div><p>O Bs 7.000/año · 30 usuarios</p><ul><li>Rutas y entregas</li><li>Cobranzas y CRM</li><li>Contabilidad</li></ul><p><small>El más elegido por distribuidoras</small></p></div>
   <div class="card"><h3>Empresa</h3><div class="precio">Bs 1.200/mes</div><p>O Bs 12.000/año · ilimitado</p><ul><li>Multiempresa aislada</li><li>Todos los módulos</li><li>Soporte prioritario</li></ul></div>
 </section>
 
+<section id="promociones" style="padding:0 8% 40px"></section>
+
 <section class="section" style="text-align:center">
   <h2>¿Listo para probarlo?</h2>
-  <a class="btn" href="https://wa.me/59177954683?text=Hola%20DADINI%2C%20quiero%20activar%20mi%20prueba%20gratuita">Escríbenos por WhatsApp</a>
+  <a class="btn" id="final-cta" href="https://wa.me/59177954683?text=Hola%20DADINI%2C%20quiero%20activar%20mi%20prueba%20gratuita" data-cta data-cta-texto>Escríbenos por WhatsApp</a>
   <p><small>También puedes ver el <a href="Contrato_Licencia_Mensual_DADINI_SaaS.md">contrato de licencia</a> o la <a href="Contrato_Compra_Venta_DADINI_SaaS.md">compra</a>.</small></p>
 </section>
 
@@ -87,5 +89,81 @@ small{color:var(--muted)}
   Creado por DADINI S STORE · Cochabamba, Bolivia · Prueba gratuita de 15 días<br>
   <a href="terminos.html">Términos de uso</a> · <a href="terminos.html#privacidad">Privacidad</a> · <a href="/">Acceso al sistema</a>
 </footer>
+
+<script>
+// Los planes, promociones y banners los edita el dueño en el panel.
+// Si la API falla, se conserva el contenido estático de esta página.
+(function () {
+  function texto(id, valor) {
+    var n = document.getElementById(id);
+    if (n && valor) n.textContent = valor;
+  }
+  function tarjeta(plan) {
+    var card = document.createElement('div');
+    card.className = 'card' + (plan.destacado ? ' recomendada' : '');
+    var h = document.createElement('h3'); h.textContent = plan.nombre || 'Plan'; card.appendChild(h);
+    var precio = document.createElement('div');
+    precio.className = 'precio';
+    precio.textContent = 'Bs ' + Number(plan.precio || 0) + '/mes';
+    card.appendChild(precio);
+    var detalle = document.createElement('p');
+    detalle.textContent = 'O Bs ' + Number(plan.precio_anual || 0) + '/año · '
+      + Number(plan.usuarios_incluidos || 0) + ' usuarios'
+      + (plan.almacenes_incluidos ? ' · ' + plan.almacenes_incluidos + ' almacenes' : '');
+    card.appendChild(detalle);
+    var lista = document.createElement('ul');
+    (plan.caracteristicas || []).forEach(function (c) {
+      var li = document.createElement('li'); li.textContent = c; lista.appendChild(li);
+    });
+    card.appendChild(lista);
+    if (plan.destacado) {
+      var nota = document.createElement('p');
+      var small = document.createElement('small');
+      small.textContent = 'Plan recomendado'; nota.appendChild(small); card.appendChild(nota);
+    }
+    return card;
+  }
+  fetch('/api/landing').then(function (r) { return r.ok ? r.json() : null; }).then(function (data) {
+    if (!data) return;
+    var m = data.marketing || {};
+    texto('hero-titulo', m.titulo);
+    texto('hero-subtitulo', m.subtitulo);
+    if (m.cta_texto) {
+      texto('hero-cta', m.cta_texto);
+      texto('final-cta', m.cta_texto);
+    }
+    if (m.cta_url) {
+      document.querySelectorAll('[data-cta]').forEach(function (a) { a.href = m.cta_url; });
+    }
+    if (m.video_url) {
+      var video = document.getElementById('demo-video');
+      if (video) { video.src = m.video_url; video.parentNode.load(); }
+    }
+    if (Array.isArray(m.banners) && m.banners.length) {
+      var contenedor = document.getElementById('banners');
+      contenedor.textContent = '';
+      m.banners.forEach(function (b) {
+        var img = document.createElement('img');
+        img.src = b.url; img.alt = b.titulo || 'DADINI'; img.title = b.titulo || '';
+        contenedor.appendChild(img);
+      });
+    }
+    if (Array.isArray(data.planes) && data.planes.length) {
+      var planes = document.getElementById('planes');
+      planes.textContent = '';
+      data.planes.forEach(function (p) { planes.appendChild(tarjeta(p)); });
+    }
+    var promos = document.getElementById('promociones');
+    promos.textContent = '';
+    (data.promociones || []).forEach(function (p) {
+      var chip = document.createElement('span');
+      chip.className = 'card';
+      chip.style.cssText = 'display:inline-block;margin:0 10px 10px 0;padding:12px 18px';
+      chip.textContent = p.nombre + ' · ' + p.porcentaje + '% de descuento';
+      promos.appendChild(chip);
+    });
+  }).catch(function () { /* contenido estático de respaldo */ });
+})();
+</script>
 </body>
 </html>

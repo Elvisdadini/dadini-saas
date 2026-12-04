@@ -95,6 +95,7 @@ router.get('/panel-dueno', soloDueno, (req, res) => {
       plan: db.configuracion.plan, planes: db.configuracion.planes || [],
       descuentos_globales: db.configuracion.descuentos_globales || [],
       cobranza: db.configuracion.cobranza || {},
+      landing: db.configuracion.landing || require('./landing').DEFAULT,
       empresas: db.empresas || [],
     },
   });
@@ -102,15 +103,33 @@ router.get('/panel-dueno', soloDueno, (req, res) => {
 
 router.put('/panel-dueno', soloDueno, (req, res) => {
   const db = load();
-  const { planes, descuentos_globales, cobranza, plan } = req.body || {};
+  const { planes, descuentos_globales, cobranza, plan, landing } = req.body || {};
   if (planes) db.configuracion.planes = planes;
   if (descuentos_globales) db.configuracion.descuentos_globales = descuentos_globales;
   if (cobranza) db.configuracion.cobranza = { ...(db.configuracion.cobranza || {}), ...cobranza };
+  if (landing && typeof landing === 'object') {
+    const actual = db.configuracion.landing || require('./landing').DEFAULT;
+    const texto = (valor, max) => String(valor == null ? '' : valor).slice(0, max);
+    db.configuracion.landing = {
+      ...actual,
+      titulo: landing.titulo !== undefined ? texto(landing.titulo, 200) : actual.titulo,
+      subtitulo: landing.subtitulo !== undefined ? texto(landing.subtitulo, 600) : actual.subtitulo,
+      cta_texto: landing.cta_texto !== undefined ? texto(landing.cta_texto, 80) : actual.cta_texto,
+      cta_url: landing.cta_url !== undefined ? texto(landing.cta_url, 500) : actual.cta_url,
+      video_url: landing.video_url !== undefined ? texto(landing.video_url, 500) : actual.video_url,
+      banners: Array.isArray(landing.banners)
+        ? landing.banners.slice(0, 6).map((b) => ({
+          titulo: texto(b?.titulo, 80), url: texto(b?.url, 500),
+        })).filter((b) => b.url)
+        : actual.banners,
+      actualizado_en: new Date().toISOString(),
+    };
+  }
   if (plan) {
     ['nombre', 'precio', 'ciclo', 'vence', 'estado'].forEach((c) => { if (plan[c] !== undefined) db.configuracion.plan[c] = plan[c]; });
     ['usuarios_incluidos', 'almacenes_incluidos'].forEach((c) => { if (plan[c] !== undefined) db.configuracion.plan[c] = num(plan[c]); });
   }
-  audit(db, req, 'Panel del dueño actualizado', 'Sistema', 'Planes, descuentos y cobranza');
+  audit(db, req, 'Panel del dueño actualizado', 'Sistema', 'Planes, descuentos, cobranza y landing');
   save();
   return res.json({ ok: true, configuracion: db.configuracion });
 });

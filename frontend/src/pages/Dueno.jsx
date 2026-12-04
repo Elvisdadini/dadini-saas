@@ -6,14 +6,27 @@ import { api } from '../api';
 import { passwordTemporal } from '../seguridad';
 import { Badge, Modal, PageHeader, SkeletonRows, StatCard, useToast } from '../ui';
 
-const PLAN_VACIO = { nombre: '', precio: '', precio_anual: '', usuarios_incluidos: 5, almacenes_incluidos: 3, descuento_porcentaje: 0, activo: true, caracteristicas: '' };
+const PLAN_VACIO = { nombre: '', precio: '', precio_anual: '', usuarios_incluidos: 5, almacenes_incluidos: 3, descuento_porcentaje: 0, activo: true, destacado: false, caracteristicas: '' };
 const DESCUENTO_VACIO = { nombre: '', porcentaje: '', activo: true };
+const LANDING_VACIO = {
+  titulo: 'Todo tu negocio, en un solo lugar.',
+  subtitulo: 'Ventas, rutas, entregas, cobranzas, inventario y contabilidad conectados en tiempo real. Web y app móvil con la misma información y permisos por rol.',
+  cta_texto: 'Empezar 15 días gratis',
+  cta_url: 'https://wa.me/59177954683?text=Quiero%20la%20prueba%20gratuita%20de%20DADINI%20SaaS',
+  video_url: '/landing/demo.webm',
+  banners: [
+    { titulo: 'Ventas', url: '/landing/banner-ventas.svg' },
+    { titulo: 'Distribución', url: '/landing/banner-distribucion.svg' },
+    { titulo: 'Reportes', url: '/landing/banner-reportes.svg' },
+  ],
+};
 
 export default function Dueno() {
   const toast = useToast();
   const [config, setConfig] = useState(null);
   const [planes, setPlanes] = useState([]);
   const [descuentos, setDescuentos] = useState([]);
+  const [landing, setLanding] = useState(LANDING_VACIO);
   const [cobranza, setCobranza] = useState({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -35,6 +48,7 @@ export default function Dueno() {
       setConfig(cfg);
       setPlanes(cfg.planes || []);
       setDescuentos(cfg.descuentos_globales || []);
+      setLanding({ ...LANDING_VACIO, ...(cfg.landing || {}) });
       setCobranza(cfg.cobranza || {});
       setDuenos((u.usuarios || []).filter((x) => x.rol === 'dueno'));
     } catch (error) { toast(error.message, 'error'); } finally { setLoading(false); }
@@ -45,8 +59,8 @@ export default function Dueno() {
   const guardarTodo = async () => {
     setSaving(true);
     try {
-      await api.put('/configuracion/panel-dueno', { planes, descuentos_globales: descuentos, cobranza });
-      toast('Configuración del dueño guardada');
+      await api.put('/configuracion/panel-dueno', { planes, descuentos_globales: descuentos, cobranza, landing });
+      toast('Guardado. La landing/#demo ya muestra los cambios.');
       await cargar();
     } catch (error) { toast(error.message, 'error'); } finally { setSaving(false); }
   };
@@ -68,6 +82,7 @@ export default function Dueno() {
       usuarios_incluidos: Number(planForm.usuarios_incluidos) || 1,
       almacenes_incluidos: Number(planForm.almacenes_incluidos) || 1,
       descuento_porcentaje: Number(planForm.descuento_porcentaje) || 0,
+      destacado: Boolean(planForm.destacado),
       caracteristicas: String(planForm.caracteristicas).split(',').map((x) => x.trim()).filter(Boolean),
     };
     setPlanes(planEdit ? planes.map((p) => (p.id === item.id ? item : p)) : [...planes, item]);
@@ -91,6 +106,10 @@ export default function Dueno() {
     setDescuentos(descEdit ? descuentos.map((d) => (d.id === item.id ? item : d)) : [...descuentos, item]);
     setDescModal(false);
   };
+
+  const cambiarBanner = (indice, campo, valor) => setLanding((l) => ({
+    ...l, banners: (l.banners || []).map((b, i) => (i === indice ? { ...b, [campo]: valor } : b)),
+  }));
 
   const crearDueno = async () => {
     if (!ownerForm.nombre || !ownerForm.email) return toast('Nombre y correo son obligatorios.', 'error');
@@ -145,6 +164,32 @@ export default function Dueno() {
         )}
       </div>
 
+      <div className="panel mb-16">
+        <div className="panel-head"><div><h3>Landing y banner del demo</h3><p>Lo que ve el público en /landing/#demo. Se actualiza al guardar.</p></div>
+          <a className="btn btn-outline btn-sm" href="/landing/#demo" target="_blank" rel="noreferrer">Ver landing</a>
+        </div>
+        <div className="panel-body form-stack">
+          <div className="field"><label>Título principal</label><input className="input" value={landing.titulo || ''} onChange={(e) => setLanding({ ...landing, titulo: e.target.value })} /></div>
+          <div className="field"><label>Subtítulo</label><textarea className="textarea" rows={3} value={landing.subtitulo || ''} onChange={(e) => setLanding({ ...landing, subtitulo: e.target.value })} /></div>
+          <div className="field-row">
+            <div className="field"><label>Texto del botón principal</label><input className="input" value={landing.cta_texto || ''} onChange={(e) => setLanding({ ...landing, cta_texto: e.target.value })} /></div>
+            <div className="field"><label>Enlace del botón</label><input className="input" value={landing.cta_url || ''} onChange={(e) => setLanding({ ...landing, cta_url: e.target.value })} /></div>
+          </div>
+          <div className="field"><label>Video de demostración (URL)</label><input className="input" value={landing.video_url || ''} onChange={(e) => setLanding({ ...landing, video_url: e.target.value })} /></div>
+          <div className="divider" />
+          <strong className="small">Banners del demo</strong>
+          {(landing.banners || []).map((b, i) => (
+            <div className="field-row" key={i}>
+              <div className="field"><label>Título</label><input className="input" value={b.titulo || ''} onChange={(e) => cambiarBanner(i, 'titulo', e.target.value)} /></div>
+              <div className="field"><label>Imagen (URL)</label><input className="input" value={b.url || ''} onChange={(e) => cambiarBanner(i, 'url', e.target.value)} /></div>
+              <button className="btn btn-ghost btn-sm" style={{ alignSelf: 'end' }} onClick={() => setLanding((l) => ({ ...l, banners: l.banners.filter((_, x) => x !== i) }))}><Trash2 size={13} color="var(--red)" /></button>
+            </div>
+          ))}
+          <button className="btn btn-soft btn-sm" onClick={() => setLanding((l) => ({ ...l, banners: [...(l.banners || []), { titulo: '', url: '' }] }))}><Plus size={13} /> Agregar banner</button>
+          <p className="small muted">Los planes y descuentos se editan arriba; solo los activos aparecen en la landing.</p>
+        </div>
+      </div>
+
       <div className="grid grid-2 mb-16" style={{ gap: 16 }}>
         <div className="panel">
           <div className="panel-head"><div><h3>Descuentos globales</h3><p>Se pueden aplicar a planes o suscripciones</p></div>
@@ -191,7 +236,8 @@ export default function Dueno() {
           </div>
           <div className="field"><label>Descuento del plan (%)</label><input type="number" className="input" value={planForm.descuento_porcentaje} onChange={(e) => setPlanForm({ ...planForm, descuento_porcentaje: e.target.value })} /></div>
           <div className="field"><label>Características (separadas por coma)</label><input className="input" value={planForm.caracteristicas} onChange={(e) => setPlanForm({ ...planForm, caracteristicas: e.target.value })} /></div>
-          <label className="check"><input type="checkbox" checked={planForm.activo !== false} onChange={(e) => setPlanForm({ ...planForm, activo: e.target.checked })} /> Plan activo</label>
+          <label className="check"><input type="checkbox" checked={planForm.activo !== false} onChange={(e) => setPlanForm({ ...planForm, activo: e.target.checked })} /> Plan activo (visible en la landing)</label>
+          <label className="check"><input type="checkbox" checked={!!planForm.destacado} onChange={(e) => setPlanForm({ ...planForm, destacado: e.target.checked })} /> Destacar en la landing</label>
         </div>
       </Modal>
 
