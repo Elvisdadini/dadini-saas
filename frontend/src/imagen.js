@@ -68,6 +68,54 @@ export function colorDeUrl(url) {
   });
 }
 
+// Firma perceptual (dHash 8x8 + luminancia). El color promedio era demasiado
+// grosero: dos productos del mismo tono se confundían (ej. un animaloko con
+// una surtida). La estructura en escala de grises distingue mejor el envase.
+export function firmaVisual(imagen, lado = 32) {
+  try {
+    const lienzo = document.createElement('canvas');
+    lienzo.width = lado + 1; lienzo.height = lado;
+    const ctx = lienzo.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(imagen, 0, 0, lado + 1, lado);
+    const datos = ctx.getImageData(0, 0, lado + 1, lado).data;
+    const gris = new Uint8Array((lado + 1) * lado);
+    let suma = 0;
+    for (let i = 0; i < gris.length; i += 1) {
+      const p = i * 4;
+      gris[i] = 0.299 * datos[p] + 0.587 * datos[p + 1] + 0.114 * datos[p + 2];
+      suma += gris[i];
+    }
+    let bits = '';
+    for (let y = 0; y < lado; y += 1) {
+      const fila = y * (lado + 1);
+      for (let x = 0; x < lado; x += 1) bits += gris[fila + x] > gris[fila + x + 1] ? '1' : '0';
+    }
+    return { bits, lum: suma / gris.length };
+  } catch (error) { return null; }
+}
+
+export function compararFirmas(a, b) {
+  if (!a || !b || !a.bits || !b.bits || a.bits.length !== b.bits.length) {
+    return { hamming: 64, lum: 255, coincide: false };
+  }
+  let hamming = 0;
+  for (let i = 0; i < a.bits.length; i += 1) if (a.bits[i] !== b.bits[i]) hamming += 1;
+  const lum = Math.abs(a.lum - b.lum);
+  // Umbrales estrictos: antes de agregar al carrito exige estructura parecida
+  // Y luminancia similar. Si no, no registra nada (mejor un falso negativo).
+  return { hamming, lum, coincide: hamming <= 12 && lum <= 42 };
+}
+
+export function firmaDeUrl(url) {
+  return new Promise((res) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => { try { res(firmaVisual(img)); } catch (e) { res(null); } };
+    img.onerror = () => res(null);
+    img.src = url;
+  });
+}
+
 export function skuDeArchivo(nombre) {
   return String(nombre || '').replace(/\.[^.]+$/, '').trim().toUpperCase();
 }

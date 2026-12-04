@@ -294,7 +294,7 @@ export default function ConteoInventario() {
         </div>
       </Modal>
 
-      <EscanerCodigos open={scanOpen} onClose={() => setScanOpen(false)} onLeer={alLeerCodigo} />
+      <EscanerCodigos open={scanOpen} onClose={() => setScanOpen(false)} onLeer={alLeerCodigo} productos={productos} />
     </>
   );
 }

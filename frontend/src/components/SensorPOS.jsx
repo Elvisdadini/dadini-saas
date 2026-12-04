@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Camera, Pause, Play } from 'lucide-react';
-import { colorDeUrl, colorPromedio, distanciaColor } from '../imagen';
+import { firmaDeUrl, firmaVisual, compararFirmas } from '../imagen';
 
 // Sensor permanente del POS: mantiene la cámara abierta y agrega productos
 // al carrito sin que el usuario pulse nada. Lee barras/QR con BarcodeDetector
@@ -11,24 +11,26 @@ export default function SensorPOS({ productos, alLeerCodigo, alDetectarProducto,
   const timerRef = useRef(null);
   const detectorRef = useRef(null);
   const canceladoRef = useRef(false);
-  const coloresRef = useRef([]);
+  const firmasRef = useRef([]);
+  const historialRef = useRef([]);
   const ultimoRef = useRef({});
   const leerRef = useRef(alLeerCodigo);
   const detectarRef = useRef(alDetectarProducto);
   const pausadoRef = useRef(false);
   const [estado, setEstado] = useState('iniciando');
   const [pausado, setPausado] = useState(false);
+  const [candidato, setCandidato] = useState(null);
 
   leerRef.current = alLeerCodigo;
   detectarRef.current = alDetectarProducto;
   pausadoRef.current = pausado;
 
-  // Cache del color promedio de las fotos de productos (una sola vez).
+  // Firma perceptual de cada foto de producto (una sola vez).
   useEffect(() => {
     let vivo = true;
     const conImagen = (productos || []).filter((p) => p.imagen_url);
-    Promise.all(conImagen.map((p) => colorDeUrl(p.imagen_url).then((color) => (color ? { producto: p, color } : null))))
-      .then((lista) => { if (vivo) coloresRef.current = lista.filter(Boolean); });
+    Promise.all(conImagen.map((p) => firmaDeUrl(p.imagen_url).then((firma) => (firma ? { producto: p, firma } : null))))
+      .then((lista) => { if (vivo) firmasRef.current = lista.filter(Boolean); });
     return () => { vivo = false; };
   }, [productos]);
 
@@ -84,15 +86,29 @@ export default function SensorPOS({ productos, alLeerCodigo, alDetectarProducto,
               }
             } catch (error) { /* frame sin lectura */ }
           }
-          if (!leyoCodigo && coloresRef.current.length) {
+          if (!leyoCodigo && firmasRef.current.length) {
             try {
-              const objetivo = colorPromedio(video, 16);
+              const objetivo = firmaVisual(video, 32);
               let mejor = null;
-              coloresRef.current.forEach((entry) => {
-                const distancia = distanciaColor(objetivo, entry.color);
-                if (!mejor || distancia < mejor.distancia) mejor = { ...entry, distancia };
+              firmasRef.current.forEach((entry) => {
+                const cmp = compararFirmas(objetivo, entry.firma);
+                if (cmp.coincide && (!mejor || cmp.hamming < mejor.hamming)) {
+                  mejor = { ...entry, hamming: cmp.hamming };
+                }
               });
-              if (mejor && mejor.distancia < 24) registrarImagen(mejor.producto);
+              const ahora = Date.now();
+              const recientes = (historialRef.current || []).filter((h) => ahora - h.fecha < 2000);
+              if (mejor) {
+                recientes.push({ id: mejor.producto.id, fecha: ahora });
+                setCandidato(mejor.producto);
+              } else {
+                setCandidato(null);
+              }
+              historialRef.current = recientes.slice(-8);
+              const votos = recientes.filter((h) => h.id === mejor?.producto?.id).length;
+              // Exige varias lecturas seguidas del MISMO producto: una sola
+              // coincidencia por color nunca agrega un artículo al carrito.
+              if (mejor && votos >= 4) registrarImagen(mejor.producto);
             } catch (error) { /* frame sin comparación */ }
           }
         }
@@ -122,7 +138,8 @@ export default function SensorPOS({ productos, alLeerCodigo, alDetectarProducto,
       </div>
       <div className="sensor-copy">
         <strong>{estado === 'activo' ? (pausado ? 'Sensor en pausa' : 'Sensor automático activo') : 'Cámara del POS'}</strong>
-        <span>{estado === 'activo' ? 'Lee código, QR o muestra el producto' : estado === 'iniciando' ? 'Activando cámara…' : 'Sin permiso de cámara'}</span>
+        <span>{estado !== 'activo' ? (estado === 'iniciando' ? 'Activando cámara…' : 'Sin permiso de cámara')
+          : candidato ? `Confirmando: ${candidato.nombre}` : 'Lee código, QR o muestra el producto'}</span>
         {estado === 'sin-camara' && <button className="btn btn-primary btn-sm" onClick={iniciar}>Activar cámara</button>}
       </div>
       {estado === 'activo' && <button className="icon-btn" title={pausado ? 'Reanudar sensor' : 'Pausar sensor'} onClick={() => setPausado((v) => !v)}>{pausado ? <Play size={14} /> : <Pause size={14} />}</button>}
