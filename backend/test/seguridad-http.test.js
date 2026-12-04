@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const tenant = require('../src/tenant');
-const { permisosUsuario, tienePermiso } = require('../src/permisos');
+const { permisosUsuario, tienePermiso, asegurarEstructura } = require('../src/permisos');
 const { requirePermiso, protegerRespuesta } = require('../src/auth');
 
 function ejecutar(middleware, user) {
@@ -44,6 +44,28 @@ test('requirePermiso aplica el techo de módulos también al administrador', () 
   assert.equal(denegado.siguiente, false);
   assert.equal(denegado.estado, 403);
   tenant.registrar(null);
+});
+
+test('la plantilla del puesto nunca se pierde por el techo', () => {
+  const rol = 'distribucion';
+  const plantilla = require('../src/permisos').permisosPorRol(rol);
+  const efectivos = permisosUsuario({ rol, permisos: plantilla, sucursal_id: 1 });
+  for (const codigo of ['reportes', 'reportes.ver', 'devoluciones.ver', 'rutas_venta.ver']) {
+    assert.equal(efectivos.includes(codigo), true, `${codigo} no quedó activo`);
+  }
+});
+
+test('un usuario con solo el código base recupera sus subfunciones', () => {
+  const db = {
+    sucursales: [{ id: 1 }], usuarios: [{ id: 1, rol: 'preventista', permisos: ['dashboard', 'reportes', 'catalogo'] }],
+    productos: [], configuracion: { branding: {} },
+  };
+  asegurarEstructura(db);
+  const permisos = db.usuarios[0].permisos;
+  assert.equal(permisos.includes('reportes.ver'), true);
+  assert.equal(permisos.includes('catalogo.ver'), true);
+  // Respeta las exclusiones del puesto: no le devuelve ventas.crear.
+  assert.equal(permisos.includes('ventas.eliminar'), false);
 });
 
 test('la API pública no puede evadir el filtro financiero', () => {

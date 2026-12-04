@@ -115,6 +115,7 @@ const PLANTILLAS = [
       ...expandir('proveedores', ['ver', 'crear', 'editar']),
       ...expandir('solicitudes_compra', ['ver', 'crear', 'editar']),
       ...expandir('ordenes_pago', ['ver', 'crear', 'editar']),
+      ...expandir('devoluciones', ['ver', 'editar']),
       ...expandir('reportes', ['ver']),
     ],
   },
@@ -217,7 +218,7 @@ const TECHO_POR_ROL = {
     'objetivos', 'bi', 'visitas', 'whatsapp', 'notificaciones', 'geocerca', 'mi_reporte'],
   distribucion: ['dashboard', 'ventas.ver', 'clientes', 'cobranzas', 'cobranzas.registrar', 'distribucion', 'devoluciones', 'cambios', 'catalogo.ver', 'catalogo.compartir_whatsapp', 'visitas',
     'whatsapp', 'notificaciones', 'objetivos', 'bi', 'logistica', 'geocerca', 'mi_reporte'],
-  almacen: ['dashboard', 'inventario', 'kardex', 'compras', 'cambios', 'distribucion', 'catalogo',
+  almacen: ['dashboard', 'inventario', 'kardex', 'compras', 'cambios', 'distribucion', 'devoluciones', 'catalogo',
     'notificaciones', 'bi', 'reportes', 'logistica', 'inventario.ver_costos'],
   supervisor: ['dashboard', 'ventas', 'clientes', 'cobranzas', 'distribucion', 'inventario', 'kardex',
     'caja', 'objetivos', 'bi', 'visitas', 'whatsapp', 'notificaciones', 'reportes', 'catalogo',
@@ -246,8 +247,16 @@ function permisosUsuario(usuario, db = null) {
   const guardados = Array.isArray(usuario.permisos) ? usuario.permisos : permisosPorRol(usuario.rol);
   const techo = TECHO_POR_ROL[usuario.rol];
   if (!techo) return [...new Set(guardados.filter((c) => TODOS.includes(c)))];
+  // El techo y la plantilla se mantienen por separado. La plantilla del puesto
+  // siempre debe poder ejercerse: si el techo no la mencionaba, el permiso se
+  // descartaba en silencio (ej. reportes.ver del distribuidor o caja del
+  // vendedor de mostrador). Se permite la unión de ambos, nunca más.
+  const plantilla = permisosPorRol(usuario.rol);
+  const autorizados = new Set([...techo, ...plantilla]);
+  // Soloun código base literal del techo habilita sus subfunciones;
+  // "ventas.ver" NO implica "ventas.crear".
   return [...new Set(guardados.filter((c) => TODOS.includes(c)
-    && (techo.includes(c) || (c.includes('.') && techo.includes(c.split('.')[0])))))];
+    && (autorizados.has(c) || (c.includes('.') && techo.includes(c.split('.')[0])))))];
 }
 
 const LEGACY = {
@@ -346,6 +355,16 @@ function asegurarEstructura(db) {
     if (u.rol === 'supervisor') nuevos.push('datos.ver_todos');
     const faltan = nuevos.filter((c) => !u.permisos.includes(c));
     if (faltan.length) { u.permisos = [...u.permisos, ...faltan]; cambio = true; }
+    // Usuarios creados con el catálogo antiguo guardaron solo el código base
+    // (ej. "reportes") y, al quitarse el fallback, perdieron la subfunción.
+    // Se restaura SOLO donde no hay ninguna subfunción activa de ese módulo,
+    // para no reintroducir acciones que el puesto tenía prohibidas.
+    if (!['admin', 'dueno'].includes(u.rol)) {
+      const conSubfuncion = new Set(u.permisos.filter((c) => c.includes('.')).map((c) => c.split('.')[0]));
+      const restaurados = permisosPorRol(u.rol).filter((c) => c.includes('.')
+        && !conSubfuncion.has(c.split('.')[0]) && !u.permisos.includes(c));
+      if (restaurados.length) { u.permisos = [...u.permisos, ...restaurados]; cambio = true; }
+    }
     if (!u.usuario) {
       const base = String(u.email || u.nombre || 'usuario').split('@')[0].toLowerCase().replace(/[^a-z0-9]/g, '') || 'usuario';
       let candidato = base;
