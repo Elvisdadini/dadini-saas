@@ -36,28 +36,36 @@ router.post('/sugerencias', limiteIA, async (req, res) => {
   }
 });
 
+async function respuestaLocal(req) {
+  const local = await ai.sugerencias(req);
+  const lineas = (local.sugerencias || []).slice(0, 5)
+    .map((s) => `• ${s.titulo}: ${s.detalle}`).join('\n');
+  return {
+    ok: true, modo: 'local',
+    respuesta: `Estoy en modo local (sin créditos de OpenAI). Con la información actual:\n${lineas || 'No hay datos suficientes para responder.'}\n\nEl asistente libre se activa al recargar créditos en el servidor.`,
+    propuestas: (local.sugerencias || []).slice(0, 3).map((s) => s.accion).filter(Boolean),
+  };
+}
+
 router.post('/chat', limiteIA, async (req, res) => {
   try {
-    // Sin créditos de OpenAI el asistente responde con reglas locales: el
-    // sistema sigue siendo útil y no muestra un error 503 al usuario.
-    if (!ai.estaConfigurado()) {
-      const local = await ai.sugerencias(req);
-      const lineas = (local.sugerencias || []).slice(0, 5)
-        .map((s) => `• ${s.titulo}: ${s.detalle}`).join('\n');
-      return res.json({
-        ok: true, modo: 'local',
-        respuesta: `Estoy en modo local (sin conexión a OpenAI). Con la información actual:\n${lineas || 'No hay datos suficientes para responder.'}\n\nPara consultas libres, activa OPENAI_API_KEY en el servidor.`,
-        propuestas: (local.sugerencias || []).slice(0, 3).map((s) => s.accion).filter(Boolean),
-      });
-    }
+    // Sin clave o sin créditos, responde con reglas locales: el sistema sigue
+    // siendo útil y no muestra un error 502 al usuario.
+    if (!ai.estaConfigurado()) return res.json(await respuestaLocal(req));
     const resultado = await ai.chatear({
       mensaje: req.body?.mensaje,
       pagina: req.body?.pagina,
       historial: Array.isArray(req.body?.historial) ? req.body.historial : [],
     }, req);
-    res.status(resultado.ok ? 200 : 503).json(resultado);
+    if (!resultado.ok && /credit|429|402|quota|insufficient/i.test(resultado.error || '')) {
+      return res.json(await respuestaLocal(req));
+    }
+    return res.status(resultado.ok ? 200 : 503).json(resultado);
   } catch (error) {
-    res.status(502).json({ ok: false, error: `El asistente no pudo responder: ${error.message}` });
+    if (/credit|429|402|quota|insufficient/i.test(error.message || '')) {
+      return res.json(await respuestaLocal(req));
+    }
+    return res.status(502).json({ ok: false, error: `El asistente no pudo responder: ${error.message}` });
   }
 });
 
