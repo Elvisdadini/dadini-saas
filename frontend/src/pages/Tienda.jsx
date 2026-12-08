@@ -1,16 +1,22 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   BadgePercent, CheckCircle2, Clock3, CreditCard, MapPin, Minus, Plus, QrCode,
   Smartphone, ShoppingBag, Trash2,
 } from 'lucide-react';
 import { api } from '../api';
 import { optimizarImagen } from '../imagen';
-import { Badge, EmptyState, PageHeader, SkeletonRows, useToast } from '../ui';
+import { Badge, EmptyState, Modal, PageHeader, SkeletonRows, useToast } from '../ui';
 
 const VACIO_CLIENTE = { nombre: '', razon_social: '', nit: '', ci: '', email: '', direccion: '' };
 
 export default function Tienda() {
   const toast = useToast();
+  const navigate = useNavigate();
+  const [empresas, setEmpresas] = useState([]);
+  const [pinEmpresa, setPinEmpresa] = useState(null);
+  const [pin, setPin] = useState('');
+  const [pinError, setPinError] = useState('');
   const [paso, setPaso] = useState(1);
   const [tienda, setTienda] = useState(null);
   const [cargando, setCargando] = useState(true);
@@ -37,6 +43,21 @@ export default function Tienda() {
   }, [toast]);
 
   useEffect(() => { cargar(); }, [cargar]);
+
+  useEffect(() => {
+    api.get('/empresas-publicas')
+      .then((r) => setEmpresas(r.empresas || []))
+      .catch(() => setEmpresas([]));
+  }, []);
+
+  const verificarPin = async () => {
+    setPinError('');
+    try {
+      const r = await api.post('/empresas-publicas/verificar-pin', { sucursal_id: pinEmpresa.id, pin });
+      sessionStorage.setItem('dadini_acceso_corporativo', r.acceso);
+      navigate(`/login?sucursal=${pinEmpresa.id}`);
+    } catch (error) { setPinError(error.message); }
+  };
 
   useEffect(() => {
     if (!pedido?.codigo) return undefined;
@@ -355,6 +376,40 @@ export default function Tienda() {
           </div>
         )}
       </div>
+
+      <section style={{ padding: '36px 16px 60px', background: 'var(--bg)' }}>
+        <h2 style={{ marginTop: 0 }}>Empresas DADINI</h2>
+        <p className="small muted">Cada empresa opera con datos aislados. Ingresa con el PIN que te entregó tu administrador para acceder al panel corporativo.</p>
+        <div className="grid grid-3" style={{ gap: 12 }}>
+          {empresas.map((e) => (
+            <div className="card card-pad" key={e.id}>
+              <strong>{e.nombre}</strong>
+              <p className="small muted">{e.empresa} {e.ciudad ? `· ${e.ciudad}` : ''}</p>
+              <p className="small muted">{(e.modulos || []).join(' · ') || 'Operación general'}</p>
+              <button className="btn btn-outline btn-sm" onClick={() => { setPinEmpresa(e); setPin(''); setPinError(''); }}>
+                Acceso corporativo
+              </button>
+            </div>
+          ))}
+          {!empresas.length && <p className="small muted">No hay empresas activas publicadas.</p>}
+        </div>
+      </section>
+
+      <Modal open={Boolean(pinEmpresa)} onClose={() => setPinEmpresa(null)}
+        title={`Acceso a ${pinEmpresa?.nombre || 'la empresa'}`}
+        subtitle="Ingresa el PIN de 4 dígitos. Después te pediremos tu usuario y contraseña."
+        size="sm"
+        footer={<>
+          <button className="btn btn-ghost" onClick={() => setPinEmpresa(null)}>Cancelar</button>
+          <button className="btn btn-primary" onClick={verificarPin} disabled={pin.length < 4}>Ingresar</button>
+        </>}>
+        <div className="form-stack">
+          {pinError && <div className="notice notice-danger">{pinError}</div>}
+          <div className="field"><label>PIN corporativo</label>
+            <input className="input" inputMode="numeric" maxLength={8} autoFocus value={pin} onChange={(e) => setPin(e.target.value)} placeholder="Ej. 1234" />
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

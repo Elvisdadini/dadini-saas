@@ -22,6 +22,7 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [codigo2fa, setCodigo2fa] = useState('');
   const [creadoPor, setCreadoPor] = useState('Creado por DADINI S STORE');
+  const [empresaAcceso, setEmpresaAcceso] = useState('');
   const [claveActual, setClaveActual] = useState('');
   const [claveNueva, setClaveNueva] = useState('');
   const [claveRep, setClaveRep] = useState('');
@@ -31,17 +32,24 @@ export default function LoginPage() {
     const guardado = localStorage.getItem(CLAVE_USUARIO);
     if (guardado) { setIdentificador(guardado); setRecordar(true); }
     api.get('/health').then((r) => { if (r?.marca?.creado_por) setCreadoPor(r.marca.creado_por); }).catch(() => {});
-  }, []);
+    const id = new URLSearchParams(location.search).get('sucursal');
+    if (id) {
+      api.get('/empresas-publicas').then((r) => {
+        const empresa = (r.empresas || []).find((e) => Number(e.id) === Number(id));
+        if (empresa) setEmpresaAcceso(empresa.empresa || empresa.nombre);
+      }).catch(() => {});
+    }
+  }, [location.search]);
 
   useEffect(() => {
-    if (!authLoading && user && !user.requiere_cambio) navigate('/', { replace: true });
+    if (!authLoading && user && !user.requiere_cambio) navigate('/dashboard', { replace: true });
   }, [user, authLoading, navigate]);
 
   const finalizarIngreso = () => {
     if (recordar) localStorage.setItem(CLAVE_USUARIO, identificador.trim());
     else localStorage.removeItem(CLAVE_USUARIO);
     const from = location.state?.from;
-    navigate(from && from !== '/login' ? from : '/', { replace: true });
+    navigate(from && from !== '/login' && from !== '/' ? from : '/dashboard', { replace: true });
   };
 
   const entrar = async () => {
@@ -141,7 +149,7 @@ export default function LoginPage() {
 
       <section className="login-form-wrap">
         <div className="login-form">
-          <span className="eyebrow">Acceso al panel</span>
+          <span className="eyebrow">{empresaAcceso ? `Acceso corporativo · ${empresaAcceso}` : 'Acceso al panel'}</span>
           <h2>Bienvenido de nuevo</h2>
           <p>Ingresa con tu usuario y contraseña, o solo con tu PIN.</p>
 

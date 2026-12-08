@@ -10,7 +10,7 @@ import { hoyLocal } from '../fechas';
 import { Badge, Confirm, Modal, Money, Num, PageHeader, SkeletonRows, StatCard, useToast } from '../ui';
 
 const VACIA = {
-  codigo: '', nombre: '', direccion: '', empresa: '', razon_social: '', padre_id: '', activa: true,
+  codigo: '', nombre: '', direccion: '', empresa: '', razon_social: '', padre_id: '', activa: true, pin: '1234',
   modulos: ['operacion'],
   limites: { vendedores: 1, distribucion: 1, almacen: 1, contador: 1, cobranzas: 1, administradores: 1, usuarios: 10 },
   vigencia: { desde: '', hasta: '' },
@@ -30,7 +30,7 @@ const ETIQUETAS_IMPORTABLES = {
 
 function formDe(s) {
   return {
-    codigo: s.codigo || '', nombre: s.nombre || '', direccion: s.direccion || '',
+    codigo: s.codigo || '', nombre: s.nombre || '', direccion: s.direccion || '', pin: s.pin || '1234',
     empresa: s.empresa || '', razon_social: s.razon_social || s.empresa || '',
     padre_id: s.padre_id || '', activa: s.activa !== false,
     modulos: Array.isArray(s.modulos) ? s.modulos : [],
@@ -253,6 +253,7 @@ export default function Sucursales() {
           <h4 className="small">1 · Datos de la empresa</h4>
           <div className="field-row">
             <div className="field"><label>Código</label><input className="input" value={form.codigo} onChange={(e) => setForm({ ...form, codigo: e.target.value })} placeholder="Ej. EMP-002" /></div>
+            <div className="field"><label>PIN de acceso corporativo</label><input className="input" inputMode="numeric" maxLength={8} value={form.pin || ''} onChange={(e) => setForm({ ...form, pin: e.target.value })} placeholder="1234" /></div>
             <div className="field"><label>Nombre comercial</label><input className="input" value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} placeholder="Ej. Distribuidora MECI" /></div>
           </div>
           <div className="field-row">

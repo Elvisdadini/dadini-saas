@@ -72,7 +72,7 @@ function RequireAuth() {
   const { user, loading } = useAuth();
   const location = useLocation();
   if (loading) return <Splash />;
-  if (!user) return <Navigate to="/login" state={{ from: location.pathname + location.search }} replace />;
+  if (!user) return <Navigate to="/login" state={{ from: location.pathname === '/' ? '/dashboard' : location.pathname + location.search }} replace />;
   return <Outlet />;
 }
 
@@ -85,7 +85,7 @@ function Guard({ module, children }) {
   useEffect(() => {
     if (!permitido) toast('No tienes acceso a este módulo. Solicita el permiso a administración.', 'error');
   }, [permitido, module, toast]);
-  if (!permitido) return <Navigate to="/" replace />;
+  if (!permitido) return <Navigate to="/dashboard" replace />;
   return children;
 }
 
@@ -93,11 +93,13 @@ export default function App() {
   return (
     <Suspense fallback={<Splash />}>
       <Routes>
+        <Route index element={<Tienda />} />
+        <Route path="/tienda" element={<Navigate to="/" replace />} />
         <Route path="/login" element={<LoginPage />} />
-        <Route path="/tienda" element={<Tienda />} />
         <Route element={<RequireAuth />}>
           <Route element={<Shell><Outlet /></Shell>}>
-            <Route index element={<Dashboard />} />
+            <Route index element={<Navigate to="/dashboard" replace />} />
+            <Route path="dashboard" element={<Dashboard />} />
             <Route path="bi" element={<BIRol />} />
             <Route path="ventas" element={<Guard module="ventas"><Ventas /></Guard>} />
             <Route path="cambios" element={<Guard module="cambios"><Cambios /></Guard>} />

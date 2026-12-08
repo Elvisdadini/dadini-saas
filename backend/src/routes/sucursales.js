@@ -145,6 +145,7 @@ router.post('/alta-empresa', requirePermiso('sucursales.crear'), (req, res) => {
     empresa: empresa.nombre, razon_social: empresa.razon_social, empresa_id: empresa.id,
     padre_id: body.padre_id ? Number(body.padre_id) : null,
     administrador_id: null,
+    pin: /^\d{4,8}$/.test(String(body.pin || '')) ? String(body.pin) : '1234',
     ...cfg,
     created_at: new Date().toISOString(),
   };

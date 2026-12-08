@@ -150,6 +150,30 @@ router.put('/panel-dueno', soloDueno, (req, res) => {
   return res.json({ ok: true, configuracion: db.configuracion });
 });
 
+router.get('/sucursal-pin', (req, res) => {
+  const db = load();
+  const destino = req.user.rol === 'dueno' && req.query.sucursal_id
+    ? Number(req.query.sucursal_id) : Number(req.user.sucursal_id || 1);
+  const sucursal = (db.sucursales || []).find((s) => Number(s.id) === destino);
+  return res.json({ sucursal_id: destino, pin: sucursal?.pin || '1234' });
+});
+
+// PIN de acceso corporativo: el dueño edita cualquier empresa y un admin solo
+// el de su propia sucursal.
+router.put('/sucursal-pin', (req, res) => {
+  const db = load();
+  const destino = req.user.rol === 'dueno' && req.body?.sucursal_id
+    ? Number(req.body.sucursal_id) : Number(req.user.sucursal_id || 1);
+  const sucursal = (db.sucursales || []).find((s) => Number(s.id) === destino);
+  if (!sucursal) return res.status(404).json({ error: 'Sucursal no encontrada.' });
+  const pin = String(req.body?.pin || '').trim();
+  if (!/^\d{4,8}$/.test(pin)) return res.status(400).json({ error: 'El PIN debe tener entre 4 y 8 dígitos.' });
+  sucursal.pin = pin;
+  audit(db, req, 'PIN de acceso corporativo actualizado', 'Sucursales', sucursal.nombre);
+  save();
+  return res.json({ ok: true, sucursal_id: destino, pin });
+});
+
 router.put('/', requirePermiso('configuracion.editar'), allow(), (req, res) => {
   const db = load();
   const { empresa, plan, credito, planes, descuentos_globales, cobranza, branding, reposicion, rutas: cfgRutas, apk, ventas: cfgVentas } = req.body || {};

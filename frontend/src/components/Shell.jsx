@@ -145,7 +145,7 @@ function MovilHub({ children, user, navegar, cerrarSesion, notificaciones, abrir
       )}
       <header className="movil-header">
         <div className="movil-header-row">
-          <button className="movil-brand" onClick={() => navegar('/')}>
+          <button className="movil-brand" onClick={() => navegar('/dashboard')}>
             <img src="/logo-dadini-icon.png" alt="DADINI" />
             <span><strong>DADINI</strong><small>{miEmpresa?.empresa || user?.empresa?.nombre || 'Gestión SaaS'}</small></span>
           </button>
@@ -194,7 +194,7 @@ function MovilHub({ children, user, navegar, cerrarSesion, notificaciones, abrir
       </main>
 
       <nav className="movil-bottom">
-        <button className={esInicio && !abrirMenu ? 'active' : ''} onClick={() => { navegar('/'); setAbrirMenu(false); }}><LayoutDashboard size={19} /><span>Inicio</span></button>
+        <button className={esInicio && !abrirMenu ? 'active' : ''} onClick={() => { navegar('/dashboard'); setAbrirMenu(false); }}><LayoutDashboard size={19} /><span>Inicio</span></button>
         {puede(user, 'venta_nueva') && <button className={rutaActual === '/ventas/nueva' ? 'active' : ''} onClick={() => { navegar('/ventas/nueva'); setAbrirMenu(false); setBusqueda(''); }}><ShoppingCart size={19} /><span>Vender</span></button>}
         {puede(user, 'mi_reporte') && <button className={rutaActual === '/mi-reporte' ? 'active' : ''} onClick={() => { navegar('/mi-reporte'); setAbrirMenu(false); setBusqueda(''); }}><BarChart3 size={19} /><span>Mi reporte</span></button>}
         <button className={abrirMenu ? 'active' : ''} onClick={() => setAbrirMenu((v) => !v)}><Menu size={19} /><span>Funciones</span></button>
@@ -592,7 +592,7 @@ export default function Shell({ children }) {
         </div>
       )}
       <aside className={`sidebar ${open ? 'open' : ''}`}>
-        <button className="sidebar-brand brand-interactivo" onClick={() => navigate('/')} title="Ir al Dashboard">
+        <button className="sidebar-brand brand-interactivo" onClick={() => navigate('/dashboard')} title="Ir al Dashboard">
           <img className="brand-logo" src="/logo-dadini-icon.png" alt="DADINI" />
           <div className="brand-copy">
             <strong>DADINI</strong>
@@ -701,7 +701,7 @@ export default function Shell({ children }) {
                       </button>
                     ))}
                   </div>
-                  <button className="dropdown-item" onClick={() => { navigate('/'); setNotifOpen(false); }}>Ver panel completo <ArrowUpRight size={13} style={{ marginLeft: 'auto' }} /></button>
+                  <button className="dropdown-item" onClick={() => { navigate('/dashboard'); setNotifOpen(false); }}>Ver panel completo <ArrowUpRight size={13} style={{ marginLeft: 'auto' }} /></button>
                 </div>
               )}
             </div>

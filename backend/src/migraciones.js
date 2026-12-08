@@ -2,11 +2,19 @@
 // db.init() reemplazara TODA la base por el seed (pérdida de datos operativos).
 // Ahora cada versión aplica solo cambios aditivos y conserva pedidos/clientes.
 
-const VERSION_ACTUAL = 20;
+const VERSION_ACTUAL = 21;
 
 const MIGRACIONES = {
   // v20: campos introducidos por el_control de módulos contratados y la cola
   // de sincronización. No borra ni reescribe registros existentes.
+  // v21: PIN de acceso corporativo para las sucursales ya creadas.
+  21: (db) => {
+    let cambio = false;
+    (db.sucursales || []).forEach((s) => {
+      if (!s.pin || !/^\d{4,8}$/.test(String(s.pin))) { s.pin = '1234'; cambio = true; }
+    });
+    return cambio;
+  },
   20: (db) => {
     let cambio = false;
     if (!db.configuracion || typeof db.configuracion !== 'object') {

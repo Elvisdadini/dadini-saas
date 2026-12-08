@@ -87,6 +87,7 @@ app.use('/api/cambios', require('./routes/cambios'));
 app.use('/api/public/v1', require('./routes/public-v1'));
 app.use('/api/landing', require('./routes/landing'));
 app.use('/api/tienda', require('./routes/tienda'));
+app.use('/api/empresas-publicas', require('./routes/empresas-publicas'));
 app.use('/api/demanda', require('./routes/demanda'));
 app.use('/api/rag', require('./routes/rag'));
 app.use('/api/dashboard', require('./routes/dashboard'));

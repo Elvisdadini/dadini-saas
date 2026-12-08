@@ -25,6 +25,17 @@ test('la migración es idempotente', () => {
   assert.equal(db.pedidos.length, 1);
 });
 
+test('la migración v21 asigna PIN 1234 a sucursales existentes', () => {
+  const db = {
+    version: 20,
+    sucursales: [{ id: 1, nombre: 'Casa Matriz' }, { id: 2, nombre: 'INPASA', pin: '7777' }],
+  };
+  migrar(db);
+  assert.equal(db.version, require('../src/migraciones').VERSION_ACTUAL);
+  assert.equal(db.sucursales[0].pin, '1234');
+  assert.equal(db.sucursales[1].pin, '7777');
+});
+
 test('una base de versión posterior no se degrada', () => {
   const db = { version: VERSION_ACTUAL + 5, pedidos: [{ id: 1 }] };
   assert.equal(migrar(db), false);

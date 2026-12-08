@@ -31,6 +31,7 @@ export default function Administracion() {
   const [config, setConfig] = useState(null);
   const [uso, setUso] = useState({});
   const [empresa, setEmpresa] = useState(null);
+  const [pin, setPin] = useState('1234');
   const [credito, setCredito] = useState({ aplicar_interes: true, tasa_interes_mensual: 3, dias_gracia: 0, sancion_fija: 0, porcentaje_sancion: 0 });
   const [auditoria, setAuditoria] = useState([]);
   const [acciones, setAcciones] = useState([]);
@@ -70,6 +71,8 @@ export default function Administracion() {
       setUso(data.uso);
       setEmpresa(data.configuracion.empresa);
       setCredito(data.credito || data.configuracion.credito || credito);
+      const pinData = await api.get('/configuracion/sucursal-pin');
+      setPin(pinData.pin || '1234');
     } catch (error) { toast(error.message, 'error'); }
   };
 
@@ -296,7 +299,20 @@ export default function Administracion() {
                     <div className="field"><label>País</label><input className="input" value={empresa?.pais || ''} onChange={(e) => setEmpresa({ ...empresa, pais: e.target.value })} /></div>
                   </div>
                   <div className="field"><label>Horario de atención</label><input className="input" value={empresa?.horario || ''} onChange={(e) => setEmpresa({ ...empresa, horario: e.target.value })} /></div>
-                  <button className="btn btn-primary" onClick={guardarConfig} disabled={busy}>{busy ? 'Guardando…' : 'Guardar configuración'}</button>
+                  <div className="field">
+                    <label>PIN de acceso corporativo (tienda virtual)</label>
+                    <input className="input" inputMode="numeric" maxLength={8} value={pin} onChange={(e) => setPin(e.target.value)} />
+                    <span className="hint">Lo usa el cliente en la tienda para abrir el login de su empresa.</span>
+                  </div>
+                  <div className="inline">
+                    <button className="btn btn-primary" onClick={guardarConfig} disabled={busy}>{busy ? 'Guardando…' : 'Guardar configuración'}</button>
+                    <button className="btn btn-outline" disabled={busy || pin.length < 4} onClick={async () => {
+                      try {
+                        await api.put('/configuracion/sucursal-pin', { pin });
+                        toast('PIN actualizado');
+                      } catch (error) { toast(error.message, 'error'); }
+                    }}>Guardar PIN</button>
+                  </div>
                 </div>
 
                 <div className="form-stack">
