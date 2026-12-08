@@ -23,6 +23,12 @@ router.get('/', (req, res) => {
   });
 });
 
+router.get('/ranking', (req, res) => {
+  const db = load();
+  const ranking = require('../ranking').calcular(db, req, req.query);
+  return res.json({ ...ranking, generado_en: new Date().toISOString() });
+});
+
 router.get('/export', (req, res) => {
   const db = load();
   const tipo = req.query.tipo || 'ventas';

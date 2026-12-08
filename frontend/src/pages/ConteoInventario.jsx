@@ -16,6 +16,7 @@ export default function ConteoInventario() {
   const [activo, setActivo] = useState(null);
   const [usuarios, setUsuarios] = useState([]);
   const [almacenes, setAlmacenes] = useState([]);
+  const [productos, setProductos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [iniciarOpen, setIniciarOpen] = useState(false);
@@ -31,10 +32,13 @@ export default function ConteoInventario() {
   const cargar = useCallback(async () => {
     setLoading(true);
     try {
-      const [r, u, a] = await Promise.all([api.get('/conteos-inventario'), api.get('/usuarios'), api.get('/almacenes')]);
+      const [r, u, a, p] = await Promise.all([
+        api.get('/conteos-inventario'), api.get('/usuarios'), api.get('/almacenes'), api.get('/productos?todos=true'),
+      ]);
       setData(r);
       setUsuarios((u.usuarios || []).filter((x) => x.activo));
       setAlmacenes(a.almacenes || []);
+      setProductos(p.productos || []);
       setActivo(r.activo ? await api.get(`/conteos-inventario/${r.activo.id}`).then((x) => x.conteo) : null);
     } catch (error) { toast(error.message, 'error'); } finally { setLoading(false); }
   }, [toast]);

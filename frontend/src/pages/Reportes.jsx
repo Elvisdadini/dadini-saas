@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlarmClock, BarChart3, CalendarRange, Download, FileSpreadsheet, Package, RefreshCcw, Search, TrendingUp, Users, Wallet } from 'lucide-react';
+import { AlarmClock, AlertTriangle, BarChart3, CalendarRange, Crown, Download, FileSpreadsheet, Package, RefreshCcw, Search, TrendingUp, Users, Wallet } from 'lucide-react';
 import { api, downloadCSV, qs } from '../api';
 import { puede, useAuth } from '../auth';
 import { fechaLocal, fechaLocalMas } from '../fechas';
@@ -19,6 +19,8 @@ export default function Reportes() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState('productos');
+  const [ranking, setRanking] = useState(null);
+  const [filtroRanking, setFiltroRanking] = useState({ vendedor_id: '', distribuidor_id: '', producto_id: '', factura: 'todas', clase: 'todas' });
   const [campo, setCampo] = useState(null);
   const [selectorOpen, setSelectorOpen] = useState(false);
   const [dist, setDist] = useState(null);
@@ -52,6 +54,15 @@ export default function Reportes() {
   };
 
   useEffect(() => { cargar(); /* eslint-disable-next-line */ }, [desde, hasta]);
+
+  useEffect(() => {
+    if (tab !== 'ranking') return undefined;
+    let vivo = true;
+    api.get(`/reportes/ranking${qs({ desde, hasta, ...filtroRanking })}`)
+      .then((r) => { if (vivo) setRanking(r); })
+      .catch((error) => toast(error.message, 'error'));
+    return () => { vivo = false; };
+  }, [tab, desde, hasta, filtroRanking, toast]);
 
   const preset = (dias) => {
     setDesde(iso(new Date(Date.now() - (dias - 1) * 86400000)));
@@ -175,6 +186,7 @@ export default function Reportes() {
               { value: 'clientes', label: 'Por cliente', count: data.clientes.length },
               { value: 'vendedores', label: 'Por vendedor', count: data.vendedores.length },
               { value: 'canales', label: 'Por canal', count: data.canales.length },
+              { value: 'ranking', label: 'Ranking y clases A/B/C' },
             ]}
             active={tab}
             onChange={setTab}
@@ -253,6 +265,58 @@ export default function Reportes() {
                   ))}
                 </tbody>
               </table>
+            </div>
+          )}
+          {tab === 'ranking' && (
+            <div className="panel-body">
+              <div className="filters mb-16">
+                <select className="select input-sm" value={filtroRanking.vendedor_id} onChange={(e) => setFiltroRanking({ ...filtroRanking, vendedor_id: e.target.value })}>
+                  <option value="">Todos los vendedores</option>
+                  {(campo?.catalogos?.vendedores || []).map((v) => <option key={v.id} value={v.id}>{v.nombre}</option>)}
+                </select>
+                <select className="select input-sm" value={filtroRanking.distribuidor_id} onChange={(e) => setFiltroRanking({ ...filtroRanking, distribuidor_id: e.target.value })}>
+                  <option value="">Todos los distribuidores</option>
+                  {(campo?.catalogos?.distribuidores || []).map((v) => <option key={v.id} value={v.id}>{v.nombre}</option>)}
+                </select>
+                <select className="select input-sm" value={filtroRanking.producto_id} onChange={(e) => setFiltroRanking({ ...filtroRanking, producto_id: e.target.value })}>
+                  <option value="">Todos los productos</option>
+                  {(data?.productos || []).map((p) => <option key={p.producto_id} value={p.producto_id}>{p.nombre}</option>)}
+                </select>
+                <select className="select input-sm" value={filtroRanking.factura} onChange={(e) => setFiltroRanking({ ...filtroRanking, factura: e.target.value })}>
+                  <option value="todas">Con y sin factura</option><option value="con">Con factura</option><option value="sin">Sin factura</option>
+                </select>
+                <select className="select input-sm" value={filtroRanking.clase} onChange={(e) => setFiltroRanking({ ...filtroRanking, clase: e.target.value })}>
+                  <option value="todas">Todas las clases</option><option value="A">Clase A</option><option value="B">Clase B</option><option value="C">Clase C</option>
+                </select>
+              </div>
+              {!ranking ? <SkeletonRows rows={5} /> : (
+                <>
+                  <div className="stat-grid mb-16" style={{ gridTemplateColumns: 'repeat(3,minmax(0,1fr))' }}>
+                    <StatCard label="Clientes clase A" value={ranking.clases?.A || 0} hint="Compra, paga y recibe puntual" icon={Crown} tone="green" />
+                    <StatCard label="Clientes clase B" value={ranking.clases?.B || 0} hint="En desarrollo" icon={Users} tone="amber" />
+                    <StatCard label="Clientes clase C" value={ranking.clases?.C || 0} hint="Requiere seguimiento" icon={AlertTriangle} tone="red" />
+                  </div>
+                  <div className="grid grid-2" style={{ gap: 14 }}>
+                    <div>
+                      <h4 className="mb-8">Vendedores</h4>
+                      <div className="table-wrap"><table className="data-table"><thead><tr><th>Vendedor</th><th className="num">Pedidos</th><th className="num">Ventas</th></tr></thead><tbody>
+                        {ranking.vendedores.map((v, i) => <tr key={v.id}><td className="cell-strong">#{i + 1} {v.nombre}</td><td className="num">{v.pedidos}</td><td className="num"><Money value={v.total} /></td></tr>)}
+                      </tbody></table></div>
+                    </div>
+                    <div>
+                      <h4 className="mb-8">Distribuidores</h4>
+                      <div className="table-wrap"><table className="data-table"><thead><tr><th>Repartidor</th><th className="num">Pedidos</th><th className="num">Monto</th></tr></thead><tbody>
+                        {ranking.distribuidores.map((v, i) => <tr key={v.id}><td className="cell-strong">#{i + 1} {v.nombre}</td><td className="num">{v.pedidos}</td><td className="num"><Money value={v.total} /></td></tr>)}
+                      </tbody></table></div>
+                    </div>
+                  </div>
+                  <div className="divider" />
+                  <h4 className="mb-8">Clasificación de clientes</h4>
+                  <div className="table-wrap"><table className="data-table"><thead><tr><th>#</th><th>Cliente</th><th>Clase</th><th className="num">Compra</th><th className="num">Puntualidad</th><th className="num">Contado</th><th className="num">Entregas</th><th className="num">Score</th></tr></thead><tbody>
+                    {ranking.clientes.map((c, i) => <tr key={c.cliente_id}><td>{i + 1}</td><td className="cell-strong">{c.cliente}<span className="cell-sub">{c.motivos.join(' · ')}</span></td><td><Badge tone={c.clase === 'A' ? 'green' : c.clase === 'B' ? 'amber' : 'red'}>{c.clase}</Badge></td><td className="num"><Money value={c.total} /></td><td className="num">{c.puntualidad}%</td><td className="num">{c.contado}%</td><td className="num">{c.entregas}</td><td className="num cell-strong">{c.score}</td></tr>)}
+                  </tbody></table></div>
+                </>
+              )}
             </div>
           )}
         </div>

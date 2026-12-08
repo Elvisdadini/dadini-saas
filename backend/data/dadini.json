@@ -1,5 +1,5 @@
 {
-  "version": 19,
+  "version": 20,
   "generado_en": "2026-11-24T00:31:33.038Z",
   "usuarios": [
     {
@@ -169,9 +169,16 @@
         "configuracion.ver",
         "configuracion.crear",
         "configuracion.editar",
-        "configuracion.eliminar"
+        "configuracion.eliminar",
+        "cambios",
+        "cambios.ver",
+        "cambios.crear",
+        "cambios.editar",
+        "cambios.eliminar",
+        "cambios.confirmar"
       ],
-      "usuario": "admin"
+      "usuario": "admin",
+      "sucursal_id": 1
     },
     {
       "id": 2,
@@ -226,7 +233,6 @@
         "cobranzas.crear",
         "cobranzas.registrar",
         "cobranzas.mis_comprobantes",
-        "catalogo",
         "catalogo.ver",
         "catalogo.ver",
         "catalogo.compartir_whatsapp",
@@ -234,9 +240,23 @@
         "reportes.ver",
         "reportes.consultar_exportar",
         "reportes.ver_diarios_ventas",
-        "reportes.ver_diarios_clientes"
+        "reportes.ver_diarios_clientes",
+        "cambios",
+        "cambios.ver",
+        "cambios.crear",
+        "mi_reporte",
+        "mi_reporte.ver",
+        "mi_reporte.ver_ventas",
+        "mi_reporte.ver_objetivo",
+        "mi_reporte.ver_entregas",
+        "mi_reporte.ver_cobranzas",
+        "mi_reporte.ver_devoluciones",
+        "distribucion",
+        "distribucion.crear",
+        "distribucion.editar"
       ],
-      "usuario": "ventas"
+      "usuario": "ventas",
+      "sucursal_id": 1
     },
     {
       "id": 3,
@@ -298,9 +318,12 @@
         "ordenes_pago.crear",
         "ordenes_pago.editar",
         "reportes",
-        "reportes.ver"
+        "reportes.ver",
+        "devoluciones.ver",
+        "devoluciones.editar"
       ],
-      "usuario": "almacen"
+      "usuario": "almacen",
+      "sucursal_id": 1
     },
     {
       "id": 4,
@@ -335,14 +358,29 @@
         "distribucion.crear",
         "distribucion.editar",
         "distribucion.registrar_entregas",
-        "catalogo",
         "catalogo.ver",
         "catalogo.ver",
         "reportes",
         "reportes.ver",
-        "reportes.ver_diarios_entregas"
+        "reportes.ver_diarios_entregas",
+        "devoluciones.ver",
+        "devoluciones.crear",
+        "cobranzas.registrar",
+        "catalogo.compartir_whatsapp",
+        "cambios",
+        "cambios.ver",
+        "cambios.editar",
+        "cambios.confirmar",
+        "mi_reporte",
+        "mi_reporte.ver",
+        "mi_reporte.ver_ventas",
+        "mi_reporte.ver_objetivo",
+        "mi_reporte.ver_entregas",
+        "mi_reporte.ver_cobranzas",
+        "mi_reporte.ver_devoluciones"
       ],
-      "usuario": "rutas"
+      "usuario": "rutas",
+      "sucursal_id": 1
     },
     {
       "id": 5,
@@ -374,14 +412,22 @@
         "cobranzas.editar",
         "cobranzas.registrar",
         "cobranzas.mis_comprobantes",
-        "catalogo",
         "catalogo.ver",
         "catalogo.ver",
         "reportes",
         "reportes.ver",
-        "reportes.consultar_exportar"
+        "reportes.consultar_exportar",
+        "catalogo.compartir_whatsapp",
+        "mi_reporte",
+        "mi_reporte.ver",
+        "mi_reporte.ver_ventas",
+        "mi_reporte.ver_objetivo",
+        "mi_reporte.ver_entregas",
+        "mi_reporte.ver_cobranzas",
+        "mi_reporte.ver_devoluciones"
       ],
-      "usuario": "cobranzas"
+      "usuario": "cobranzas",
+      "sucursal_id": 1
     },
     {
       "id": 6,
@@ -435,7 +481,6 @@
         "cobranzas.crear",
         "cobranzas.registrar",
         "cobranzas.mis_comprobantes",
-        "catalogo",
         "catalogo.ver",
         "catalogo.ver",
         "catalogo.compartir_whatsapp",
@@ -443,9 +488,23 @@
         "reportes.ver",
         "reportes.consultar_exportar",
         "reportes.ver_diarios_ventas",
-        "reportes.ver_diarios_clientes"
+        "reportes.ver_diarios_clientes",
+        "cambios",
+        "cambios.ver",
+        "cambios.crear",
+        "mi_reporte",
+        "mi_reporte.ver",
+        "mi_reporte.ver_ventas",
+        "mi_reporte.ver_objetivo",
+        "mi_reporte.ver_entregas",
+        "mi_reporte.ver_cobranzas",
+        "mi_reporte.ver_devoluciones",
+        "distribucion",
+        "distribucion.crear",
+        "distribucion.editar"
       ],
-      "usuario": "diego"
+      "usuario": "diego",
+      "sucursal_id": 1
     },
     {
       "id": 7,
@@ -614,9 +673,16 @@
         "configuracion.ver",
         "configuracion.crear",
         "configuracion.editar",
-        "configuracion.eliminar"
+        "configuracion.eliminar",
+        "cambios",
+        "cambios.ver",
+        "cambios.crear",
+        "cambios.editar",
+        "cambios.eliminar",
+        "cambios.confirmar"
       ],
-      "usuario": "dueno"
+      "usuario": "dueno",
+      "sucursal_id": 1
     },
     {
       "id": 8,
@@ -654,14 +720,25 @@
         "mi_camion.ver",
         "mi_camion.crear",
         "mi_camion.realizar_ventas",
-        "catalogo",
         "catalogo.ver",
         "catalogo.ver",
         "catalogo.compartir_whatsapp",
         "cobranzas",
-        "cobranzas.ver"
+        "cobranzas.ver",
+        "cambios",
+        "cambios.ver",
+        "cambios.crear",
+        "mi_reporte",
+        "mi_reporte.ver",
+        "mi_reporte.ver_ventas",
+        "mi_reporte.ver_objetivo",
+        "mi_reporte.ver_entregas",
+        "mi_reporte.ver_cobranzas",
+        "mi_reporte.ver_devoluciones",
+        "cobranzas.registrar"
       ],
-      "usuario": "camion"
+      "usuario": "camion",
+      "sucursal_id": 1
     },
     {
       "id": 9,
@@ -717,9 +794,15 @@
         "reportes.ver_diarios_clientes",
         "reportes.ver_diarios_objetivos",
         "reportes.editar",
-        "reportes.ajustar_parametros"
+        "reportes.ajustar_parametros",
+        "cambios",
+        "cambios.ver",
+        "cambios.editar",
+        "cambios.eliminar",
+        "datos.ver_todos"
       ],
-      "usuario": "supervisor"
+      "usuario": "supervisor",
+      "sucursal_id": 1
     }
   ],
   "almacenes": [
@@ -731,7 +814,8 @@
       "ciudad": "Cochabamba",
       "encargado": "Jorge Villarroel",
       "telefono": "72345678",
-      "activo": true
+      "activo": true,
+      "sucursal_id": 1
     },
     {
       "id": 2,
@@ -741,7 +825,8 @@
       "ciudad": "Quillacollo",
       "encargado": "Ruth Aguilar",
       "telefono": "68712345",
-      "activo": true
+      "activo": true,
+      "sucursal_id": 1
     },
     {
       "id": 3,
@@ -751,7 +836,8 @@
       "ciudad": "Sacaba",
       "encargado": "Marco Padilla",
       "telefono": "69823456",
-      "activo": true
+      "activo": true,
+      "sucursal_id": 1
     }
   ],
   "productos": [
@@ -780,7 +866,8 @@
       "created_at": "2026-06-26T14:00:00.000Z",
       "categoria_id": 1,
       "marca": null,
-      "imagen_url": null
+      "imagen_url": null,
+      "sucursal_id": 1
     },
     {
       "id": 2,
@@ -807,7 +894,8 @@
       "created_at": "2026-06-26T14:00:00.000Z",
       "categoria_id": 1,
       "marca": null,
-      "imagen_url": null
+      "imagen_url": null,
+      "sucursal_id": 1
     },
     {
       "id": 3,
@@ -834,7 +922,8 @@
       "created_at": "2026-06-26T14:00:00.000Z",
       "categoria_id": 1,
       "marca": null,
-      "imagen_url": null
+      "imagen_url": null,
+      "sucursal_id": 1
     },
     {
       "id": 4,
@@ -861,7 +950,8 @@
       "created_at": "2026-06-26T14:00:00.000Z",
       "categoria_id": 2,
       "marca": null,
-      "imagen_url": null
+      "imagen_url": null,
+      "sucursal_id": 1
     },
     {
       "id": 5,
@@ -888,7 +978,8 @@
       "created_at": "2026-06-26T14:00:00.000Z",
       "categoria_id": 2,
       "marca": null,
-      "imagen_url": null
+      "imagen_url": null,
+      "sucursal_id": 1
     },
     {
       "id": 6,
@@ -915,7 +1006,8 @@
       "created_at": "2026-06-26T14:00:00.000Z",
       "categoria_id": 2,
       "marca": null,
-      "imagen_url": null
+      "imagen_url": null,
+      "sucursal_id": 1
     },
     {
       "id": 7,
@@ -942,7 +1034,8 @@
       "created_at": "2026-06-26T14:00:00.000Z",
       "categoria_id": 2,
       "marca": null,
-      "imagen_url": null
+      "imagen_url": null,
+      "sucursal_id": 1
     },
     {
       "id": 8,
@@ -969,7 +1062,8 @@
       "created_at": "2026-06-26T14:00:00.000Z",
       "categoria_id": 1,
       "marca": null,
-      "imagen_url": null
+      "imagen_url": null,
+      "sucursal_id": 1
     },
     {
       "id": 9,
@@ -996,7 +1090,8 @@
       "created_at": "2026-06-26T14:00:00.000Z",
       "categoria_id": 3,
       "marca": null,
-      "imagen_url": null
+      "imagen_url": null,
+      "sucursal_id": 1
     },
     {
       "id": 10,
@@ -1023,7 +1118,8 @@
       "created_at": "2026-06-26T14:00:00.000Z",
       "categoria_id": 3,
       "marca": null,
-      "imagen_url": null
+      "imagen_url": null,
+      "sucursal_id": 1
     },
     {
       "id": 11,
@@ -1050,7 +1146,8 @@
       "created_at": "2026-06-26T14:00:00.000Z",
       "categoria_id": 3,
       "marca": null,
-      "imagen_url": null
+      "imagen_url": null,
+      "sucursal_id": 1
     },
     {
       "id": 12,
@@ -1077,7 +1174,8 @@
       "created_at": "2026-06-26T14:00:00.000Z",
       "categoria_id": 3,
       "marca": null,
-      "imagen_url": null
+      "imagen_url": null,
+      "sucursal_id": 1
     },
     {
       "id": 13,
@@ -1107,7 +1205,8 @@
       "created_at": "2026-06-26T14:00:00.000Z",
       "categoria_id": 4,
       "marca": null,
-      "imagen_url": null
+      "imagen_url": null,
+      "sucursal_id": 1
     },
     {
       "id": 14,
@@ -1137,7 +1236,8 @@
       "created_at": "2026-06-26T14:00:00.000Z",
       "categoria_id": 4,
       "marca": null,
-      "imagen_url": null
+      "imagen_url": null,
+      "sucursal_id": 1
     }
   ],
   "stock": [
@@ -1145,253 +1245,295 @@
       "id": 1,
       "producto_id": 1,
       "almacen_id": 1,
-      "cantidad": 240
+      "cantidad": 240,
+      "sucursal_id": 1
     },
     {
       "id": 2,
       "producto_id": 1,
       "almacen_id": 2,
-      "cantidad": 67
+      "cantidad": 67,
+      "sucursal_id": 1
     },
     {
       "id": 3,
       "producto_id": 1,
       "almacen_id": 3,
-      "cantidad": 38
+      "cantidad": 38,
+      "sucursal_id": 1
     },
     {
       "id": 4,
       "producto_id": 2,
       "almacen_id": 1,
-      "cantidad": 320
+      "cantidad": 320,
+      "sucursal_id": 1
     },
     {
       "id": 5,
       "producto_id": 2,
       "almacen_id": 2,
-      "cantidad": 90
+      "cantidad": 90,
+      "sucursal_id": 1
     },
     {
       "id": 6,
       "producto_id": 2,
       "almacen_id": 3,
-      "cantidad": 51
+      "cantidad": 51,
+      "sucursal_id": 1
     },
     {
       "id": 7,
       "producto_id": 3,
       "almacen_id": 1,
-      "cantidad": 280
+      "cantidad": 280,
+      "sucursal_id": 1
     },
     {
       "id": 8,
       "producto_id": 3,
       "almacen_id": 2,
-      "cantidad": 78
+      "cantidad": 78,
+      "sucursal_id": 1
     },
     {
       "id": 9,
       "producto_id": 3,
       "almacen_id": 3,
-      "cantidad": 45
+      "cantidad": 45,
+      "sucursal_id": 1
     },
     {
       "id": 10,
       "producto_id": 4,
       "almacen_id": 1,
-      "cantidad": 420
+      "cantidad": 420,
+      "sucursal_id": 1
     },
     {
       "id": 11,
       "producto_id": 4,
       "almacen_id": 2,
-      "cantidad": 118
+      "cantidad": 118,
+      "sucursal_id": 1
     },
     {
       "id": 12,
       "producto_id": 4,
       "almacen_id": 3,
-      "cantidad": 67
+      "cantidad": 67,
+      "sucursal_id": 1
     },
     {
       "id": 13,
       "producto_id": 5,
       "almacen_id": 1,
-      "cantidad": 8
+      "cantidad": 8,
+      "sucursal_id": 1
     },
     {
       "id": 14,
       "producto_id": 5,
       "almacen_id": 2,
-      "cantidad": 2
+      "cantidad": 2,
+      "sucursal_id": 1
     },
     {
       "id": 15,
       "producto_id": 5,
       "almacen_id": 3,
-      "cantidad": 1
+      "cantidad": 1,
+      "sucursal_id": 1
     },
     {
       "id": 16,
       "producto_id": 6,
       "almacen_id": 1,
-      "cantidad": 190
+      "cantidad": 190,
+      "sucursal_id": 1
     },
     {
       "id": 17,
       "producto_id": 6,
       "almacen_id": 2,
-      "cantidad": 53
+      "cantidad": 53,
+      "sucursal_id": 1
     },
     {
       "id": 18,
       "producto_id": 6,
       "almacen_id": 3,
-      "cantidad": 30
+      "cantidad": 30,
+      "sucursal_id": 1
     },
     {
       "id": 19,
       "producto_id": 7,
       "almacen_id": 1,
-      "cantidad": 210
+      "cantidad": 210,
+      "sucursal_id": 1
     },
     {
       "id": 20,
       "producto_id": 7,
       "almacen_id": 2,
-      "cantidad": 59
+      "cantidad": 59,
+      "sucursal_id": 1
     },
     {
       "id": 21,
       "producto_id": 7,
       "almacen_id": 3,
-      "cantidad": 34
+      "cantidad": 34,
+      "sucursal_id": 1
     },
     {
       "id": 22,
       "producto_id": 8,
       "almacen_id": 1,
-      "cantidad": 160
+      "cantidad": 160,
+      "sucursal_id": 1
     },
     {
       "id": 23,
       "producto_id": 8,
       "almacen_id": 2,
-      "cantidad": 45
+      "cantidad": 45,
+      "sucursal_id": 1
     },
     {
       "id": 24,
       "producto_id": 8,
       "almacen_id": 3,
-      "cantidad": 26
+      "cantidad": 26,
+      "sucursal_id": 1
     },
     {
       "id": 25,
       "producto_id": 9,
       "almacen_id": 1,
-      "cantidad": 150
+      "cantidad": 150,
+      "sucursal_id": 1
     },
     {
       "id": 26,
       "producto_id": 9,
       "almacen_id": 2,
-      "cantidad": 42
+      "cantidad": 42,
+      "sucursal_id": 1
     },
     {
       "id": 27,
       "producto_id": 9,
       "almacen_id": 3,
-      "cantidad": 24
+      "cantidad": 24,
+      "sucursal_id": 1
     },
     {
       "id": 28,
       "producto_id": 10,
       "almacen_id": 1,
-      "cantidad": 175
+      "cantidad": 175,
+      "sucursal_id": 1
     },
     {
       "id": 29,
       "producto_id": 10,
       "almacen_id": 2,
-      "cantidad": 49
+      "cantidad": 49,
+      "sucursal_id": 1
     },
     {
       "id": 30,
       "producto_id": 10,
       "almacen_id": 3,
-      "cantidad": 28
+      "cantidad": 28,
+      "sucursal_id": 1
     },
     {
       "id": 31,
       "producto_id": 11,
       "almacen_id": 1,
-      "cantidad": 9
+      "cantidad": 9,
+      "sucursal_id": 1
     },
     {
       "id": 32,
       "producto_id": 11,
       "almacen_id": 2,
-      "cantidad": 3
+      "cantidad": 3,
+      "sucursal_id": 1
     },
     {
       "id": 33,
       "producto_id": 11,
       "almacen_id": 3,
-      "cantidad": 1
+      "cantidad": 1,
+      "sucursal_id": 1
     },
     {
       "id": 34,
       "producto_id": 12,
       "almacen_id": 1,
-      "cantidad": 130
+      "cantidad": 130,
+      "sucursal_id": 1
     },
     {
       "id": 35,
       "producto_id": 12,
       "almacen_id": 2,
-      "cantidad": 36
+      "cantidad": 36,
+      "sucursal_id": 1
     },
     {
       "id": 36,
       "producto_id": 12,
       "almacen_id": 3,
-      "cantidad": 21
+      "cantidad": 21,
+      "sucursal_id": 1
     },
     {
       "id": 37,
       "producto_id": 13,
       "almacen_id": 1,
-      "cantidad": 26
+      "cantidad": 26,
+      "sucursal_id": 1
     },
     {
       "id": 38,
       "producto_id": 13,
       "almacen_id": 2,
-      "cantidad": 7
+      "cantidad": 7,
+      "sucursal_id": 1
     },
     {
       "id": 39,
       "producto_id": 13,
       "almacen_id": 3,
-      "cantidad": 4
+      "cantidad": 4,
+      "sucursal_id": 1
     },
     {
       "id": 40,
       "producto_id": 14,
       "almacen_id": 1,
-      "cantidad": 5
+      "cantidad": 5,
+      "sucursal_id": 1
     },
     {
       "id": 41,
       "producto_id": 14,
       "almacen_id": 2,
-      "cantidad": 1
+      "cantidad": 1,
+      "sucursal_id": 1
     },
     {
       "id": 42,
       "producto_id": 14,
       "almacen_id": 3,
-      "cantidad": 1
+      "cantidad": 1,
+      "sucursal_id": 1
     }
   ],
   "clientes": [],
@@ -1407,7 +1549,8 @@
       "licencia": "A-III 45892",
       "zona": "Centro y Recoleta",
       "activo": true,
-      "emoji": "🛵"
+      "emoji": "🛵",
+      "sucursal_id": 1
     },
     {
       "id": 2,
@@ -1416,7 +1559,8 @@
       "licencia": "B 12874",
       "zona": "Quillacollo",
       "activo": true,
-      "emoji": "🚚"
+      "emoji": "🚚",
+      "sucursal_id": 1
     },
     {
       "id": 3,
@@ -1425,7 +1569,8 @@
       "licencia": "A-III 71203",
       "zona": "Sacaba",
       "activo": true,
-      "emoji": "🛵"
+      "emoji": "🛵",
+      "sucursal_id": 1
     },
     {
       "id": 4,
@@ -1434,7 +1579,8 @@
       "licencia": "C 99812",
       "zona": "Zona Sur",
       "activo": false,
-      "emoji": "🚐"
+      "emoji": "🚐",
+      "sucursal_id": 1
     }
   ],
   "vehiculos": [
@@ -1447,7 +1593,8 @@
       "capacidad": "800 kg",
       "estado": "operativo",
       "km": 68420,
-      "activo": true
+      "activo": true,
+      "sucursal_id": 1
     },
     {
       "id": 2,
@@ -1458,7 +1605,8 @@
       "capacidad": "60 kg",
       "estado": "operativo",
       "km": 23150,
-      "activo": true
+      "activo": true,
+      "sucursal_id": 1
     },
     {
       "id": 3,
@@ -1469,7 +1617,8 @@
       "capacidad": "1.2 t",
       "estado": "mantenimiento",
       "km": 112800,
-      "activo": true
+      "activo": true,
+      "sucursal_id": 1
     },
     {
       "id": 4,
@@ -1480,7 +1629,8 @@
       "capacidad": "500 kg",
       "estado": "operativo",
       "km": 41900,
-      "activo": true
+      "activo": true,
+      "sucursal_id": 1
     }
   ],
   "auditoria": [],
@@ -1603,7 +1753,8 @@
       "color_fondo": "#F4F6FA",
       "tipografia": "Inter",
       "radio": 14,
-      "densidad": "comfortable"
+      "densidad": "comfortable",
+      "creado_por": "Creado por DADINI S STORE"
     },
     "apk": null,
     "apk_desactivada": false
@@ -1624,7 +1775,8 @@
       "precios": [],
       "activa": true,
       "created_at": "2026-07-26T12:00:00.000Z",
-      "padre_id": null
+      "padre_id": null,
+      "sucursal_id": 1
     },
     {
       "id": 2,
@@ -1636,7 +1788,8 @@
       "precios": [],
       "activa": true,
       "created_at": "2026-07-26T12:00:00.000Z",
-      "padre_id": null
+      "padre_id": null,
+      "sucursal_id": 1
     },
     {
       "id": 3,
@@ -1648,7 +1801,8 @@
       "precios": [],
       "activa": true,
       "created_at": "2026-07-26T12:00:00.000Z",
-      "padre_id": null
+      "padre_id": null,
+      "sucursal_id": 1
     }
   ],
   "producto_categorias": [
@@ -1659,7 +1813,8 @@
       "descripcion": "Categoría de producto Galletas",
       "activa": true,
       "created_at": "2026-11-23T12:00:00.000Z",
-      "padre_id": null
+      "padre_id": null,
+      "sucursal_id": 1
     },
     {
       "id": 2,
@@ -1668,7 +1823,8 @@
       "descripcion": "Categoría de producto Ponquesitos",
       "activa": true,
       "created_at": "2026-11-23T12:00:00.000Z",
-      "padre_id": null
+      "padre_id": null,
+      "sucursal_id": 1
     },
     {
       "id": 3,
@@ -1677,7 +1833,8 @@
       "descripcion": "Categoría de producto Snacks",
       "activa": true,
       "created_at": "2026-11-23T12:00:00.000Z",
-      "padre_id": null
+      "padre_id": null,
+      "sucursal_id": 1
     },
     {
       "id": 4,
@@ -1686,7 +1843,8 @@
       "descripcion": "Categoría de producto Surtidos",
       "activa": true,
       "created_at": "2026-11-23T12:00:00.000Z",
-      "padre_id": null
+      "padre_id": null,
+      "sucursal_id": 1
     }
   ],
   "producto_marcas": [
@@ -1697,7 +1855,8 @@
       "descripcion": "Marca DADINI",
       "activa": true,
       "created_at": "2026-11-23T12:00:00.000Z",
-      "padre_id": null
+      "padre_id": null,
+      "sucursal_id": 1
     },
     {
       "id": 2,
@@ -1706,7 +1865,8 @@
       "descripcion": "Marca Kekito",
       "activa": true,
       "created_at": "2026-11-23T12:00:00.000Z",
-      "padre_id": null
+      "padre_id": null,
+      "sucursal_id": 1
     },
     {
       "id": 3,
@@ -1715,7 +1875,8 @@
       "descripcion": "Marca Animalocos",
       "activa": true,
       "created_at": "2026-11-23T12:00:00.000Z",
-      "padre_id": null
+      "padre_id": null,
+      "sucursal_id": 1
     }
   ],
   "conteos_inventario": [],
@@ -1727,7 +1888,8 @@
       "nombre": "Centro",
       "descripcion": "Zona comercial Centro",
       "activa": true,
-      "created_at": "2026-11-23T12:00:00.000Z"
+      "created_at": "2026-11-23T12:00:00.000Z",
+      "sucursal_id": 1
     },
     {
       "id": 2,
@@ -1735,7 +1897,8 @@
       "nombre": "Quillacollo",
       "descripcion": "Zona comercial Quillacollo",
       "activa": true,
-      "created_at": "2026-11-23T12:00:00.000Z"
+      "created_at": "2026-11-23T12:00:00.000Z",
+      "sucursal_id": 1
     },
     {
       "id": 3,
@@ -1743,7 +1906,8 @@
       "nombre": "La Recoleta",
       "descripcion": "Zona comercial La Recoleta",
       "activa": true,
-      "created_at": "2026-11-23T12:00:00.000Z"
+      "created_at": "2026-11-23T12:00:00.000Z",
+      "sucursal_id": 1
     }
   ],
   "tipos_cliente": [
@@ -1753,7 +1917,8 @@
       "nombre": "Minorista",
       "descripcion": "Clientes minoristas",
       "activo": true,
-      "created_at": "2026-11-23T12:00:00.000Z"
+      "created_at": "2026-11-23T12:00:00.000Z",
+      "sucursal_id": 1
     },
     {
       "id": 2,
@@ -1761,7 +1926,8 @@
       "nombre": "Mayorista",
       "descripcion": "Clientes mayoristas",
       "activo": true,
-      "created_at": "2026-11-23T12:00:00.000Z"
+      "created_at": "2026-11-23T12:00:00.000Z",
+      "sucursal_id": 1
     }
   ],
   "rutas_venta": [
@@ -1776,7 +1942,8 @@
       "distribuidor_id": 1,
       "activa": true,
       "created_at": "2026-11-23T12:00:00.000Z",
-      "updated_at": "2026-11-23T12:00:00.000Z"
+      "updated_at": "2026-11-23T12:00:00.000Z",
+      "sucursal_id": 1
     },
     {
       "id": 2,
@@ -1789,7 +1956,8 @@
       "distribuidor_id": 2,
       "activa": true,
       "created_at": "2026-11-23T12:00:00.000Z",
-      "updated_at": "2026-11-23T12:00:00.000Z"
+      "updated_at": "2026-11-23T12:00:00.000Z",
+      "sucursal_id": 1
     }
   ],
   "almacenes_moviles": [],
@@ -1817,7 +1985,8 @@
       ],
       "condiciones_pago": "Contado",
       "activo": true,
-      "created_at": "2026-08-25T13:00:00.000Z"
+      "created_at": "2026-08-25T13:00:00.000Z",
+      "sucursal_id": 1
     },
     {
       "id": 2,
@@ -1838,7 +2007,8 @@
       ],
       "condiciones_pago": "Crédito 15 días",
       "activo": true,
-      "created_at": "2026-09-04T13:00:00.000Z"
+      "created_at": "2026-09-04T13:00:00.000Z",
+      "sucursal_id": 1
     },
     {
       "id": 3,
@@ -1859,7 +2029,8 @@
       ],
       "condiciones_pago": "Crédito 30 días",
       "activo": true,
-      "created_at": "2026-09-14T13:00:00.000Z"
+      "created_at": "2026-09-14T13:00:00.000Z",
+      "sucursal_id": 1
     }
   ],
   "tipos_gasto": [
@@ -1870,7 +2041,8 @@
       "categoria": "Operación",
       "descripcion": "Alquiler de local y almacenes",
       "requiere_comprobante": true,
-      "activo": true
+      "activo": true,
+      "sucursal_id": 1
     },
     {
       "id": 2,
@@ -1879,7 +2051,8 @@
       "categoria": "Operación",
       "descripcion": "Luz, agua, internet",
       "requiere_comprobante": true,
-      "activo": true
+      "activo": true,
+      "sucursal_id": 1
     },
     {
       "id": 3,
@@ -1888,7 +2061,8 @@
       "categoria": "Distribución",
       "descripcion": "Combustible de camiones",
       "requiere_comprobante": true,
-      "activo": true
+      "activo": true,
+      "sucursal_id": 1
     },
     {
       "id": 4,
@@ -1897,7 +2071,8 @@
       "categoria": "Personal",
       "descripcion": "Planillas de personal",
       "requiere_comprobante": false,
-      "activo": true
+      "activo": true,
+      "sucursal_id": 1
     },
     {
       "id": 5,
@@ -1906,7 +2081,8 @@
       "categoria": "Operación",
       "descripcion": "Reparaciones y mantenimiento",
       "requiere_comprobante": true,
-      "activo": true
+      "activo": true,
+      "sucursal_id": 1
     }
   ],
   "solicitudes_compra": [],
@@ -1923,5 +2099,32 @@
     "estado": "sin_configurar",
     "empresa_id": "dadini-principal"
   },
-  "objetivos_mensuales": []
+  "objetivos_mensuales": [],
+  "sucursales": [
+    {
+      "id": 1,
+      "codigo": "CASA-MATRIZ",
+      "nombre": "Casa Matriz",
+      "activa": true,
+      "created_at": "2026-12-08T17:18:50.080Z",
+      "sucursal_id": 1
+    }
+  ],
+  "auditoria_cadena": {
+    "ultimo_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "total": 0,
+    "actualizado_en": "2026-12-08T17:18:50.084Z"
+  },
+  "cajas": [],
+  "movimientos_caja": [],
+  "lotes": [],
+  "kardex": [],
+  "notas_fiscales": [],
+  "crm_notas": [],
+  "documentos_rag": [],
+  "api_tokens": [],
+  "webhooks": [],
+  "webhook_entregas": [],
+  "cambios_producto": [],
+  "solicitudes_vencimiento": []
 }

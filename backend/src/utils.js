@@ -56,6 +56,7 @@ function audit(db, req, accion, entidad, detalle) {
   const entrada = {
     id: nextId(db.auditoria),
     usuario_id: req?.user?.id || null,
+    sucursal_id: Number(req?.user?.sucursal_id || req?.sucursal_id || 1),
     usuario,
     rol: req?.user?.rol || 'sistema',
     accion,

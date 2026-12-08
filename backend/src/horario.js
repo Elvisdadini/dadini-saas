@@ -27,17 +27,56 @@ function configuracionVentas() {
   return { cfg, db };
 }
 
+function configuracionHorarios() {
+  const { db } = configuracionVentas();
+  if (!db.configuracion.horarios) {
+    db.configuracion.horarios = {
+      dias_laborables: [1, 2, 3, 4, 5, 6],
+      hora_apertura: '08:00', hora_cierre: '18:00',
+      tienda_virtual: true, app_activa: true, meses: {},
+    };
+  }
+  return db.configuracion.horarios;
+}
+
+function diaSemanaBolivia(fecha) {
+  return new Date(`${String(fecha).slice(0, 10)}T12:00:00-04:00`).getDay();
+}
+
+function horarioDelMes(fecha) {
+  const cfg = configuracionHorarios();
+  const mes = String(fecha).slice(0, 7);
+  return { ...cfg, ...(cfg.meses?.[mes] || {}) };
+}
+
+function proximoDiaLaboral(fecha = fechaBolivia()) {
+  let dia = new Date(`${String(fecha).slice(0, 10)}T12:00:00-04:00`);
+  const permitidos = new Set(horarioDelMes(fecha).dias_laborables || [1, 2, 3, 4, 5, 6]);
+  for (let i = 0; i < 15; i += 1) {
+    dia = new Date(dia.getTime() + 86400000);
+    if (permitidos.has(dia.getDay())) return dia.toISOString().slice(0, 10);
+  }
+  return null;
+}
+
 function estadoVentas() {
   const { cfg } = configuracionVentas();
+  const horarios = horarioDelMes(fechaBolivia());
   const fecha = fechaBolivia();
   const hora = horaBolivia();
   const cerrado = cfg.fecha_cierre === fecha;
+  const diaHabil = (horarios.dias_laborables || [1, 2, 3, 4, 5, 6]).includes(diaSemanaBolivia(fecha));
+  const enHorario = hora >= (horarios.hora_apertura || '00:00') && hora <= (horarios.hora_cierre || '23:59');
   return {
-    fecha, hora, hora_limite: cfg.hora_cierre_ventas, cerrado,
-    permitido: !cerrado && hora <= cfg.hora_cierre_ventas,
+    fecha, hora, hora_limite: horarios.hora_cierre || cfg.hora_cierre_ventas,
+    apertura: horarios.hora_apertura, cerrado, dia_habil: diaHabil, en_horario: enHorario,
+    permitido: !cerrado && diaHabil && enHorario,
+    proximo_dia_laboral: proximoDiaLaboral(fecha),
     motivo: cerrado
       ? `El día ${fecha} ya fue cerrado por almacén. Los pedidos se preparan para el día siguiente.`
-      : `Fuera del horario de ventas (hasta ${cfg.hora_cierre_ventas}).`,
+      : !diaHabil
+        ? `Hoy no es día laboral. Puedes registrar pedidos en la tienda virtual para el ${proximoDiaLaboral(fecha)}.`
+        : `Fuera del horario de atención (${horarios.hora_apertura}–${horarios.hora_cierre}). La tienda virtual sigue abierta.`,
   };
 }
 
@@ -71,6 +110,7 @@ function abrirDia(req) {
 }
 
 module.exports = {
-  ZONA, partes, fechaBolivia, horaBolivia, configuracionVentas, estadoVentas,
+  ZONA, partes, fechaBolivia, horaBolivia, configuracionVentas, configuracionHorarios,
+  horarioDelMes, proximoDiaLaboral, estadoVentas,
   requireHorarioVentas, esPedidoDeHoy, cerrarDia, abrirDia, VENDEDORES,
 };

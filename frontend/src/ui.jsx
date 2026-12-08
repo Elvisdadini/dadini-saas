@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useRef, useSt
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { puede, useAuth } from './auth';
+import { api } from './api';
 import { AlertTriangle, Check, Clock3, Info, Loader2, X } from 'lucide-react';
 import { avisoDeError, detallarAviso } from './avisos';
 
@@ -335,6 +336,38 @@ export function ProgressBar({ value = 0, tone = 'orange' }) {
     <div className="progress">
       <span className={`progress-fill progress-${tone}`} style={{ width: `${Math.min(100, Math.max(0, value))}%` }} />
     </div>
+  );
+}
+
+export function CambiarClaveModal({ open, onClose, onGuardado }) {
+  const toast = useToast();
+  const [actual, setActual] = useState('');
+  const [nueva, setNueva] = useState('');
+  const [rep, setRep] = useState('');
+  const [busy, setBusy] = useState(false);
+  const guardar = async () => {
+    setErrorLocal('');
+    if (nueva.length < 8) return setErrorLocal('La nueva contraseña debe tener al menos 8 caracteres.');
+    if (nueva !== rep) return setErrorLocal('Las contraseñas nuevas no coinciden.');
+    setBusy(true);
+    try {
+      await api.put('/auth/password', { actual, nueva });
+      toast.exito('Contraseña actualizada', 'Ya puedes seguir usando el sistema con tu nueva clave.');
+      setActual(''); setNueva(''); setRep('');
+      onGuardado?.(); onClose?.();
+    } catch (error) { toast(error); } finally { setBusy(false); }
+  };
+  const [errorLocal, setErrorLocal] = useState('');
+  return (
+    <Modal open={open} onClose={onClose} title="Cambiar contraseña" subtitle="Usa al menos 8 caracteres. Se aplica de inmediato." size="sm"
+      footer={<><button className="btn btn-ghost" onClick={onClose}>Cancelar</button><button className="btn btn-primary" onClick={guardar} disabled={busy}>{busy ? 'Guardando…' : 'Guardar contraseña'}</button></>}>
+      <div className="form-stack">
+        {errorLocal && <div className="notice notice-danger"><AlertTriangle size={14} /> {errorLocal}</div>}
+        <div className="field"><label>Contraseña actual</label><input className="input" type="password" autoComplete="current-password" value={actual} onChange={(e) => setActual(e.target.value)} /></div>
+        <div className="field"><label>Nueva contraseña</label><input className="input" type="password" autoComplete="new-password" value={nueva} onChange={(e) => setNueva(e.target.value)} /></div>
+        <div className="field"><label>Repetir nueva contraseña</label><input className="input" type="password" autoComplete="new-password" value={rep} onChange={(e) => setRep(e.target.value)} /></div>
+      </div>
+    </Modal>
   );
 }
 

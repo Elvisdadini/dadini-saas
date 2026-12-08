@@ -27,6 +27,7 @@ export default function Dueno() {
   const [planes, setPlanes] = useState([]);
   const [descuentos, setDescuentos] = useState([]);
   const [landing, setLanding] = useState(LANDING_VACIO);
+  const [horarios, setHorarios] = useState({ dias_laborables: [1, 2, 3, 4, 5, 6], hora_apertura: '08:00', hora_cierre: '18:00', tienda_virtual: true, app_activa: true, meses: {} });
   const [cobranza, setCobranza] = useState({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -49,6 +50,7 @@ export default function Dueno() {
       setPlanes(cfg.planes || []);
       setDescuentos(cfg.descuentos_globales || []);
       setLanding({ ...LANDING_VACIO, ...(cfg.landing || {}) });
+      setHorarios(cfg.horarios || horarios);
       setCobranza(cfg.cobranza || {});
       setDuenos((u.usuarios || []).filter((x) => x.rol === 'dueno'));
     } catch (error) { toast(error.message, 'error'); } finally { setLoading(false); }
@@ -59,7 +61,7 @@ export default function Dueno() {
   const guardarTodo = async () => {
     setSaving(true);
     try {
-      await api.put('/configuracion/panel-dueno', { planes, descuentos_globales: descuentos, cobranza, landing });
+      await api.put('/configuracion/panel-dueno', { planes, descuentos_globales: descuentos, cobranza, landing, horarios });
       toast('Guardado. La landing/#demo ya muestra los cambios.');
       await cargar();
     } catch (error) { toast(error.message, 'error'); } finally { setSaving(false); }
@@ -187,6 +189,29 @@ export default function Dueno() {
           ))}
           <button className="btn btn-soft btn-sm" onClick={() => setLanding((l) => ({ ...l, banners: [...(l.banners || []), { titulo: '', url: '' }] }))}><Plus size={13} /> Agregar banner</button>
           <p className="small muted">Los planes y descuentos se editan arriba; solo los activos aparecen en la landing.</p>
+        </div>
+      </div>
+
+      <div className="panel mb-16">
+        <div className="panel-head"><div><h3>Horario de atención y operación</h3><p>Días laborables, horario de ventas, tienda virtual y uso de la app. Aplica a todo el sistema.</p></div></div>
+        <div className="panel-body form-stack">
+          <div className="field"><label>Días laborables</label><div className="inline" style={{ gap: 8, flexWrap: 'wrap' }}>
+            {['D', 'L', 'M', 'X', 'J', 'V', 'S'].map((dia, i) => (
+              <label className="check" key={dia}><input type="checkbox" checked={(horarios.dias_laborables || []).includes(i)} onChange={(e) => setHorarios({
+                ...horarios,
+                dias_laborables: e.target.checked
+                  ? [...new Set([...(horarios.dias_laborables || []), i])].sort()
+                  : (horarios.dias_laborables || []).filter((x) => x !== i),
+              })} /> {dia}</label>
+            ))}
+          </div></div>
+          <div className="field-row">
+            <div className="field"><label>Apertura</label><input type="time" className="input" value={horarios.hora_apertura || '08:00'} onChange={(e) => setHorarios({ ...horarios, hora_apertura: e.target.value })} /></div>
+            <div className="field"><label>Cierre</label><input type="time" className="input" value={horarios.hora_cierre || '18:00'} onChange={(e) => setHorarios({ ...horarios, hora_cierre: e.target.value })} /></div>
+          </div>
+          <label className="check"><input type="checkbox" checked={horarios.tienda_virtual !== false} onChange={(e) => setHorarios({ ...horarios, tienda_virtual: e.target.checked })} /> Tienda virtual activa (pedidos fuera de horario)</label>
+          <label className="check"><input type="checkbox" checked={horarios.app_activa !== false} onChange={(e) => setHorarios({ ...horarios, app_activa: e.target.checked })} /> Uso de la app móvil activo</label>
+          <p className="small muted">Fuera de este horario no se registran ventas en mostrador, pero la tienda virtual sí toma pedidos y programa la entrega para el siguiente día laboral.</p>
         </div>
       </div>
 

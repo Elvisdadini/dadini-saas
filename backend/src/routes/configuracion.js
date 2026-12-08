@@ -95,6 +95,7 @@ router.get('/panel-dueno', soloDueno, (req, res) => {
       plan: db.configuracion.plan, planes: db.configuracion.planes || [],
       descuentos_globales: db.configuracion.descuentos_globales || [],
       cobranza: db.configuracion.cobranza || {},
+      horarios: require('../horario').configuracionHorarios(),
       landing: db.configuracion.landing || require('./landing').DEFAULT,
       empresas: db.empresas || [],
     },
@@ -103,10 +104,25 @@ router.get('/panel-dueno', soloDueno, (req, res) => {
 
 router.put('/panel-dueno', soloDueno, (req, res) => {
   const db = load();
-  const { planes, descuentos_globales, cobranza, plan, landing } = req.body || {};
+  const { planes, descuentos_globales, cobranza, plan, landing, horarios } = req.body || {};
   if (planes) db.configuracion.planes = planes;
   if (descuentos_globales) db.configuracion.descuentos_globales = descuentos_globales;
   if (cobranza) db.configuracion.cobranza = { ...(db.configuracion.cobranza || {}), ...cobranza };
+  if (horarios && typeof horarios === 'object') {
+    const actual = require('../horario').configuracionHorarios();
+    const dias = Array.isArray(horarios.dias_laborables)
+      ? horarios.dias_laborables.map(Number).filter((d) => d >= 0 && d <= 6) : actual.dias_laborables;
+    const hora = (valor, defecto) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(valor || '') ? valor : defecto);
+    db.configuracion.horarios = {
+      ...actual,
+      dias_laborables: dias,
+      hora_apertura: hora(horarios.hora_apertura, actual.hora_apertura),
+      hora_cierre: hora(horarios.hora_cierre, actual.hora_cierre),
+      tienda_virtual: horarios.tienda_virtual !== false,
+      app_activa: horarios.app_activa !== false,
+      meses: horarios.meses && typeof horarios.meses === 'object' ? horarios.meses : actual.meses,
+    };
+  }
   if (landing && typeof landing === 'object') {
     const actual = db.configuracion.landing || require('./landing').DEFAULT;
     const texto = (valor, max) => String(valor == null ? '' : valor).slice(0, max);
@@ -218,9 +234,15 @@ router.get('/auditoria', allow(), (req, res) => {
   const db = load();
   const { search, accion, limit } = req.query;
   let registros = [...db.auditoria];
+  // El dueño ve la auditoría completa; cualquier otro usuario solo las
+  // acciones realizadas dentro de su propia empresa.
+  if (req.user.rol !== 'dueno') {
+    const propia = Number(req.user.sucursal_id || 1);
+    registros = registros.filter((r) => Number(r.sucursal_id || 1) === propia);
+  }
   if (search) registros = registros.filter((r) => `${r.usuario} ${r.accion} ${r.entidad} ${r.detalle}`.toLowerCase().includes(String(search).toLowerCase()));
   if (accion && accion !== 'todas') registros = registros.filter((r) => r.accion === accion);
-  const acciones = [...new Set(db.auditoria.map((r) => r.accion))].sort();
+  const acciones = [...new Set(registros.map((r) => r.accion))].sort();
   return res.json({ registros: registros.slice(0, Number(limit) || 100), acciones });
 });
 

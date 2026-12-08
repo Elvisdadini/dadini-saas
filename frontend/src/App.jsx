@@ -53,6 +53,7 @@ const BIRol = lazy(() => import('./pages/BIRol'));
 const Cambios = lazy(() => import('./pages/Cambios'));
 const RutasVenta = lazy(() => import('./pages/RutasVenta'));
 const Permisos = lazy(() => import('./pages/Permisos'));
+const Tienda = lazy(() => import('./pages/Tienda'));
 
 function Splash() {
   return (
@@ -93,6 +94,7 @@ export default function App() {
     <Suspense fallback={<Splash />}>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/tienda" element={<Tienda />} />
         <Route element={<RequireAuth />}>
           <Route element={<Shell><Outlet /></Shell>}>
             <Route index element={<Dashboard />} />

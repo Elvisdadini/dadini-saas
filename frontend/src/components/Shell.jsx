@@ -8,7 +8,7 @@ import {
 import { api, contarCola, descartarColaItem, listarCola, reenviarCola } from '../api';
 import { useAuth, puede, ROL_LABEL } from '../auth';
 import { esApk } from '../imagen';
-import { Avatar, Badge, Modal, useToast } from '../ui';
+import { Avatar, Badge, CambiarClaveModal, Modal, useToast } from '../ui';
 import BrandStyle from './BrandStyle';
 import AsistenteIA from './AsistenteIA';
 import Onboarding from './Onboarding';
@@ -88,7 +88,7 @@ const NAV = [
 // Usa exactamente el mismo NAV y la misma función puede(): ningún módulo
 // aparece si el administrador no lo autorizó. Los datos siguen viniendo de la
 // API, que filtra por sucursal/empresa, así una empresa nunca ve otra.
-function MovilHub({ children, user, navegar, cerrarSesion, notificaciones, abrirNotificacion, marcarLeidas, miEmpresa, sucursales, sucursalId, cambiarSucursal, pendientes, rutasActivas, vencidas, rutaActual, abrirMenu, setAbrirMenu, ventasPeriodo, enLinea, colaPendiente, sincronizando, reenviarCola, apk, hayApkNueva, verPendientes }) {
+function MovilHub({ children, user, navegar, cerrarSesion, notificaciones, abrirNotificacion, marcarLeidas, miEmpresa, sucursales, sucursalId, cambiarSucursal, pendientes, rutasActivas, vencidas, rutaActual, abrirMenu, setAbrirMenu, ventasPeriodo, enLinea, colaPendiente, sincronizando, reenviarCola, apk, hayApkNueva, verPendientes, cambiarClave }) {
   const [busqueda, setBusqueda] = useState('');
   const [notifAbierta, setNotifAbierta] = useState(false);
   const [perfilAbierto, setPerfilAbierto] = useState(false);
@@ -205,7 +205,10 @@ function MovilHub({ children, user, navegar, cerrarSesion, notificaciones, abrir
         {notificaciones.map((n) => <button key={n.id} className="btn btn-ghost btn-block" onClick={() => { abrirNotificacion(n); setNotifAbierta(false); }}><strong>{n.titulo}</strong><span className="cell-sub">{n.detalle}</span></button>)}
       </Modal>
       <Modal open={perfilAbierto} onClose={() => setPerfilAbierto(false)} title={user?.nombre || 'Mi cuenta'} subtitle={ROL_LABEL[user?.rol] || user?.rol}
-        footer={<button className="btn btn-danger-soft" onClick={cerrarSesion}><LogOut size={14} /> Cerrar sesión</button>}>
+        footer={<>
+          <button className="btn btn-outline" onClick={() => { setPerfilAbierto(false); cambiarClave(); }}><Lock size={14} /> Cambiar contraseña</button>
+          <button className="btn btn-danger-soft" onClick={cerrarSesion}><LogOut size={14} /> Cerrar sesión</button>
+        </>}>
         <div className="form-stack">
           <div className="mini-stat"><span>Empresa</span><strong>{miEmpresa?.empresa || '—'}</strong></div>
           <div className="mini-stat"><span>Módulos activos</span><strong>{(miEmpresa?.modulos || []).join(', ') || 'Según permisos'}</strong></div>
@@ -324,6 +327,7 @@ export default function Shell({ children }) {
   const [abrirMenu, setAbrirMenu] = useState(false);
   const [hayApkNueva, setHayApkNueva] = useState(false);
   const [colaAbierta, setColaAbierta] = useState(false);
+  const [claveAbierta, setClaveAbierta] = useState(false);
   const [colaDetalle, setColaDetalle] = useState([]);
   const esMovilAhora = () => typeof window !== 'undefined' && (
     !new URLSearchParams(window.location.search).has('escritorio')
@@ -550,6 +554,7 @@ export default function Shell({ children }) {
         apk={apk}
         hayApkNueva={hayApkNueva}
         verPendientes={() => { setColaDetalle(listarCola()); setColaAbierta(true); }}
+        cambiarClave={() => setClaveAbierta(true)}
       />
     );
   }
@@ -716,6 +721,7 @@ export default function Shell({ children }) {
                     <span style={{ fontSize: 10.5, color: 'var(--muted)' }}>{user?.email}</span>
                   </div>
                   <button className="dropdown-item" onClick={() => { setProfileOpen(true); setUserOpen(false); }}><UserRound size={15} /> Mi perfil</button>
+                  <button className="dropdown-item" onClick={() => { setClaveAbierta(true); setUserOpen(false); }}><Lock size={15} /> Cambiar contraseña</button>
                   {puede(user, 'administracion') && <button className="dropdown-item" onClick={() => { navigate('/administracion'); setUserOpen(false); }}><Settings size={15} /> Configuración</button>}
                   <div className="divider" style={{ margin: '4px 0' }} />
                   <button className="dropdown-item danger" onClick={logout}><LogOut size={15} /> Cerrar sesión</button>
@@ -799,6 +805,7 @@ export default function Shell({ children }) {
         ))}
       </Modal>
 
+      <CambiarClaveModal open={claveAbierta} onClose={() => setClaveAbierta(false)} onGuardado={refresh} />
       <Onboarding />
     </div>
   );
