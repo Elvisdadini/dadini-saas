@@ -41,6 +41,20 @@ test('la clase A se asigna por compra, contado y entregas; la C por mora', () =>
   assert.equal(c.puntualidad, 0);
 });
 
+test('el ranking incluye compras, puntualidad, objetivos, vencimientos y promociones', () => {
+  const db = base();
+  db.objetivos_mensuales = [{ id: 1, vendedor_id: 2, mes: new Date().toISOString().slice(0, 7), meta_monto: 400, activo: true }];
+  db.lotes = [{ id: 1, producto_id: 20, cantidad: 8, fecha_vencimiento: '2026-12-20' }];
+  db.promociones = [{ id: 9, nombre: '2x1' }];
+  db.pedidos[0].promociones_aplicadas = [{ promocion_id: 9, nombre: '2x1', cantidad: 50, descuento: 20 }];
+  const r = calcular(db, req, { desde: '2026-11-01', hasta: '2026-12-31' });
+  assert.equal(r.clientesPorCompras[0].cliente_id, 10);
+  assert.ok(r.clientesPuntuales.length > 0);
+  assert.equal(r.vendedoresObjetivos[0].cumplimiento, 133);
+  assert.equal(r.productosCortaFecha[0].producto_id, 20);
+  assert.equal(r.promocionesVendidas[0].nombre, '2x1');
+});
+
 test('el filtro con/sin factura y clase se aplica', () => {
   const db = base();
   db.pedidos[0].factura = { numero: 'F-1' };

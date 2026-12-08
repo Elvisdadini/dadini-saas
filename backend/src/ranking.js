@@ -108,6 +108,58 @@ function calcular(db, req, filtros = {}) {
     return clase;
   }).filter(Boolean).sort((a, b) => b.score - a.score);
 
+  const clientesPorCompras = [...clientes].sort((a, b) => b.total - a.total || b.pedidos - a.pedidos);
+  const clientesPuntuales = [...clientes].filter((c) => c.puntualidad >= 80).sort((a, b) => b.puntualidad - a.puntualidad || b.total - a.total);
+
+  const mes = String(new Date().toISOString()).slice(0, 7);
+  const vendedoresObjetivos = (db.objetivos_mensuales || [])
+    .filter((o) => o.activo !== false && String(o.mes || '').slice(0, 7) === mes)
+    .map((o) => {
+      const id = Number(o.vendedor_id);
+      const logrado = round2(pedidos.filter((p) => Number(p.vendedor_id || p.usuario_id || 0) === id)
+        .reduce((s, p) => s + Number(p.total || 0), 0));
+      const meta = Number(o.meta_monto || 0);
+      return {
+        id, vendedor: nombre(indices.usuarios, id), meta, logrado,
+        cumplimiento: meta ? Math.round((logrado / meta) * 100) : 0,
+        cumplido: meta > 0 && logrado >= meta,
+      };
+    }).sort((a, b) => b.cumplimiento - a.cumplimiento);
+
+  const hoyMs = Date.parse(new Date().toISOString().slice(0, 10));
+  const vencimientosMap = new Map();
+  (db.lotes || []).forEach((l) => {
+    const vence = l.fecha_vencimiento ? fechaCorta(l.fecha_vencimiento) : null;
+    if (!vence) return;
+    const dias = Math.round((Date.parse(vence) - hoyMs) / 86400000);
+    if (dias > 60) return;
+    const id = Number(l.producto_id);
+    const actual = vencimientosMap.get(id) || {
+      producto_id: id, producto: nombre(indices.productos, id, l.producto || 'Producto'),
+      lotes: 0, unidades: 0, primera_fecha: vence, dias,
+    };
+    actual.lotes += 1;
+    actual.unidades += Number(l.cantidad || 0);
+    if (vence < actual.primera_fecha) { actual.primera_fecha = vence; actual.dias = dias; }
+    vencimientosMap.set(id, actual);
+  });
+  const productosCortaFecha = [...vencimientosMap.values()].sort((a, b) => a.dias - b.dias);
+
+  const promocionesMap = new Map();
+  pedidos.forEach((p) => (p.promociones_aplicadas || []).forEach((a) => {
+    const id = Number(a.promocion_id || a.id);
+    if (!id) return;
+    const actual = promocionesMap.get(id) || {
+      id, nombre: a.nombre || a.etiqueta || nombre(porId(db.promociones || []), id, 'Promoción'),
+      pedidos: 0, unidades: 0, descuento: 0,
+    };
+    actual.pedidos += 1;
+    actual.unidades += Number(a.cantidad || 0);
+    actual.descuento = round2(actual.descuento + Number(a.descuento || a.monto || 0));
+    promocionesMap.set(id, actual);
+  }));
+  const promocionesVendidas = [...promocionesMap.values()].sort((a, b) => b.pedidos - a.pedidos);
+
   const cobranzas = vendedores.map((v) => {
     const propios = pedidos.filter((p) => Number(p.vendedor_id || p.usuario_id || 0) === v.id);
     const cobrado = round2(pagos.filter((x) => propios.some((p) => p.id === Number(x.pedido_id))).reduce((s, x) => s + Number(x.monto || 0), 0));
@@ -120,6 +172,11 @@ function calcular(db, req, filtros = {}) {
     vendedores, distribuidores,
     productos: [...productosMap.values()].sort((a, b) => b.unidades - a.unidades),
     facturacion, clientes, cobranzas,
+    clientesPorCompras: clientesPorCompras.slice(0, 15),
+    clientesPuntuales: clientesPuntuales.slice(0, 15),
+    vendedoresObjetivos,
+    productosCortaFecha,
+    promocionesVendidas,
     clases: {
       A: clientes.filter((c) => c.clase === 'A').length,
       B: clientes.filter((c) => c.clase === 'B').length,

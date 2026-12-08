@@ -315,6 +315,47 @@ export default function Reportes() {
                   <div className="table-wrap"><table className="data-table"><thead><tr><th>#</th><th>Cliente</th><th>Clase</th><th className="num">Compra</th><th className="num">Puntualidad</th><th className="num">Contado</th><th className="num">Entregas</th><th className="num">Score</th></tr></thead><tbody>
                     {ranking.clientes.map((c, i) => <tr key={c.cliente_id}><td>{i + 1}</td><td className="cell-strong">{c.cliente}<span className="cell-sub">{c.motivos.join(' · ')}</span></td><td><Badge tone={c.clase === 'A' ? 'green' : c.clase === 'B' ? 'amber' : 'red'}>{c.clase}</Badge></td><td className="num"><Money value={c.total} /></td><td className="num">{c.puntualidad}%</td><td className="num">{c.contado}%</td><td className="num">{c.entregas}</td><td className="num cell-strong">{c.score}</td></tr>)}
                   </tbody></table></div>
+
+                  <div className="divider" />
+                  <div className="grid grid-2" style={{ gap: 14 }}>
+                    <div>
+                      <h4 className="mb-8">Clientes con más compras</h4>
+                      <div className="table-wrap"><table className="data-table"><thead><tr><th>#</th><th>Cliente</th><th className="num">Pedidos</th><th className="num">Total</th></tr></thead><tbody>
+                        {(ranking.clientesPorCompras || []).map((c, i) => <tr key={c.cliente_id}><td>{i + 1}</td><td className="cell-strong">{c.cliente}</td><td className="num">{c.pedidos}</td><td className="num"><Money value={c.total} /></td></tr>)}
+                      </tbody></table></div>
+                    </div>
+                    <div>
+                      <h4 className="mb-8">Clientes con pagos puntuales</h4>
+                      <div className="table-wrap"><table className="data-table"><thead><tr><th>#</th><th>Cliente</th><th className="num">Puntualidad</th><th className="num">Total</th></tr></thead><tbody>
+                        {(ranking.clientesPuntuales || []).map((c, i) => <tr key={c.cliente_id}><td>{i + 1}</td><td className="cell-strong">{c.cliente}</td><td className="num">{c.puntualidad}%</td><td className="num"><Money value={c.total} /></td></tr>)}
+                      </tbody></table></div>
+                    </div>
+                  </div>
+
+                  <div className="divider" />
+                  <div className="grid grid-2" style={{ gap: 14 }}>
+                    <div>
+                      <h4 className="mb-8">Vendedores y objetivos del mes</h4>
+                      <div className="table-wrap"><table className="data-table"><thead><tr><th>Vendedor</th><th className="num">Meta</th><th className="num">Logrado</th><th className="num">Avance</th></tr></thead><tbody>
+                        {(ranking.vendedoresObjetivos || []).map((v, i) => <tr key={v.id || i}><td className="cell-strong">{v.vendedor}</td><td className="num"><Money value={v.meta} /></td><td className="num"><Money value={v.logrado} /></td><td><Badge tone={v.cumplido ? 'green' : v.cumplimiento >= 70 ? 'amber' : 'red'}>{v.cumplimiento}%</Badge></td></tr>)}
+                        {!(ranking.vendedoresObjetivos || []).length && <tr><td colSpan={4} className="muted">No hay objetivos cargados para este mes.</td></tr>}
+                      </tbody></table></div>
+                    </div>
+                    <div>
+                      <h4 className="mb-8">Productos con fecha corta</h4>
+                      <div className="table-wrap"><table className="data-table"><thead><tr><th>Producto</th><th className="num">Lotes</th><th className="num">Unidades</th><th>Vence</th></tr></thead><tbody>
+                        {(ranking.productosCortaFecha || []).map((p, i) => <tr key={p.producto_id || i}><td className="cell-strong">{p.producto}</td><td className="num">{p.lotes}</td><td className="num">{p.unidades}</td><td><Badge tone={p.dias <= 15 ? 'red' : 'amber'}>{p.primera_fecha} · {p.dias} días</Badge></td></tr>)}
+                        {!(ranking.productosCortaFecha || []).length && <tr><td colSpan={4} className="muted">Sin lotes próximos a vencer.</td></tr>}
+                      </tbody></table></div>
+                    </div>
+                  </div>
+
+                  <div className="divider" />
+                  <h4 className="mb-8">Promociones más vendidas</h4>
+                  <div className="table-wrap"><table className="data-table"><thead><tr><th>#</th><th>Promoción</th><th className="num">Pedidos</th><th className="num">Unidades</th><th className="num">Descuento</th></tr></thead><tbody>
+                    {(ranking.promocionesVendidas || []).map((p, i) => <tr key={p.id || i}><td>{i + 1}</td><td className="cell-strong">{p.nombre}</td><td className="num">{p.pedidos}</td><td className="num">{p.unidades}</td><td className="num"><Money value={p.descuento} /></td></tr>)}
+                    {!(ranking.promocionesVendidas || []).length && <tr><td colSpan={5} className="muted">No hay promociones aplicadas en el período.</td></tr>}
+                  </tbody></table></div>
                 </>
               )}
             </div>

@@ -77,11 +77,13 @@ export function useToast() {
 export function Modal({ open, onClose, title, subtitle, children, footer, size = 'md' }) {
   const dialogo = useRef(null);
   const tituloId = useId();
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   useEffect(() => {
     if (!open) return undefined;
     const anterior = document.activeElement;
     const onKey = (e) => {
-      if (e.key === 'Escape') onClose?.();
+      if (e.key === 'Escape') onCloseRef.current?.();
       // Trampa de foco mínima: Tab no sale del diálogo mientras está abierto.
       if (e.key === 'Tab' && dialogo.current) {
         const focusables = [...dialogo.current.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])')]
@@ -102,7 +104,7 @@ export function Modal({ open, onClose, title, subtitle, children, footer, size =
       document.body.style.overflow = '';
       if (anterior && document.contains(anterior)) anterior.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
   return createPortal(
