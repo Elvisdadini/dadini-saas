@@ -522,6 +522,10 @@ button.sidebar-brand:focus-visible { box-shadow: inset 0 0 0 2px var(--orange); 
   .movil-app .toast-stack { bottom: calc(74px + env(safe-area-inset-bottom)) !important; }
 }
 .pos-products { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.pos-product-img { position: relative; width: 100%; height: 96px; border: 0; background: var(--surface-2); border-radius: 10px; overflow: hidden; cursor: pointer; padding: 0; display: grid; place-items: center; }
+.pos-product-img img { width: 100%; height: 100%; object-fit: cover; }
+.pos-product-img .pp-emoji { font-size: 28px; }
+.cart-item .ci-copy { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .pos-product {
   border: 1px solid var(--line); background: #fff; border-radius: 12px; padding: 11px;
   text-align: left; display: flex; flex-direction: column; gap: 6px; transition: border 0.15s, box-shadow 0.15s, transform 0.12s;

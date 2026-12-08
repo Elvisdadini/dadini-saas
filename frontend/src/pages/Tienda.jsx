@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   BadgePercent, CheckCircle2, Clock3, CreditCard, MapPin, Minus, Plus, QrCode,
-  Smartphone, ShoppingBag, Upload,
+  Smartphone, ShoppingBag, Trash2,
 } from 'lucide-react';
 import { api } from '../api';
 import { optimizarImagen } from '../imagen';
@@ -101,6 +101,19 @@ export default function Tienda() {
     return siguiente;
   });
 
+  const imagenDe = (p) => p?.imagen_url || p?.imagenes?.[0] || null;
+  const agregarPromocion = (promo) => {
+    const ids = (promo.productos_ids || []).map(Number).filter(Boolean);
+    const destino = ids.length ? ids : (tienda?.productos || []).map((p) => p.id);
+    if (!destino.length) return toast('Esta promoción no tiene productos asignados.', 'error');
+    setCarrito((c) => {
+      const siguiente = { ...c };
+      destino.forEach((id) => { siguiente[id] = (siguiente[id] || 0) + 1; });
+      return siguiente;
+    });
+    toast.exito(`Promoción ${promo.nombre} agregada`, `${destino.length} producto(s) sumados al carrito.`);
+  };
+
   const items = Object.entries(carrito).map(([id, cantidad]) => {
     const p = (tienda?.productos || []).find((x) => x.id === Number(id));
     return p ? { producto_id: p.id, cantidad, nombre: p.nombre, precio: p.precio } : null;
@@ -190,9 +203,26 @@ export default function Tienda() {
             {(tienda?.promociones || []).length > 0 && (
               <div className="panel mb-16">
                 <div className="panel-head"><div><h3>Promociones vigentes</h3><p>Se aplican automáticamente al confirmar.</p></div><BadgePercent size={18} /></div>
-                <div className="panel-body inline" style={{ gap: 8, flexWrap: 'wrap' }}>
-                  {tienda.promociones.map((p) => <Badge key={p.id} tone="orange">{p.nombre} · {p.tipo}</Badge>)}
-                  {(tienda.descuentos || []).map((d) => <Badge key={d.id} tone="green">{d.nombre} · {d.porcentaje}%</Badge>)}
+                <div className="panel-body">
+                  <div className="pos-products">
+                    {tienda.promociones.map((p) => (
+                      <button type="button" className="pos-product" key={p.id} onClick={() => agregarPromocion(p)} title={`Agregar promoción ${p.nombre}`}>
+                        {imagenDe(p)
+                          ? <img src={imagenDe(p)} alt={p.nombre} style={{ width: '100%', height: 90, objectFit: 'cover', borderRadius: 8 }} />
+                          : <span className="pp-emoji">🏷️</span>}
+                        <strong>{p.nombre}</strong>
+                        <span className="small muted">{p.tipo}</span>
+                        <Badge tone="orange">Toca para agregar</Badge>
+                      </button>
+                    ))}
+                    {(tienda.descuentos || []).map((d) => (
+                      <div className="pos-product" key={d.id}>
+                        <span className="pp-emoji">💸</span>
+                        <strong>{d.nombre}</strong>
+                        <Badge tone="green">{d.porcentaje}% de descuento</Badge>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               </div>
             )}
@@ -203,18 +233,48 @@ export default function Tienda() {
                   <div className="pos-products">
                     {(tienda.productos || []).map((p) => (
                       <div className="pos-product" key={p.id}>
-                        <span className="pp-emoji">{p.emoji || '📦'}</span>
+                        <button type="button" className="pos-product-img" onClick={() => cambiar(p.id, 1)} title={`Agregar ${p.nombre}`}>
+                          {imagenDe(p)
+                            ? <img src={imagenDe(p)} alt={p.nombre} />
+                            : <span className="pp-emoji">{p.emoji || '📦'}</span>}
+                          {carrito[p.id] > 0 && <span className="movil-card-badge">{carrito[p.id]}</span>}
+                        </button>
                         <strong>{p.nombre}</strong>
                         <span className="small muted">Bs {Number(p.precio || 0).toFixed(2)}</span>
                         <div className="inline">
-                          <button className="icon-btn" onClick={() => cambiar(p.id, -1)} aria-label="Quitar"><Minus size={13} /></button>
+                          <button className="icon-btn" onClick={() => cambiar(p.id, -1)} aria-label="Quitar uno"><Minus size={13} /></button>
                           <strong>{carrito[p.id] || 0}</strong>
-                          <button className="icon-btn" onClick={() => cambiar(p.id, 1)} aria-label="Agregar"><Plus size={13} /></button>
+                          <button className="icon-btn" onClick={() => cambiar(p.id, 1)} aria-label="Agregar uno"><Plus size={13} /></button>
+                          <button className="icon-btn" onClick={() => setCarrito((c) => { const n = { ...c }; delete n[p.id]; return n; })} aria-label="Borrar del carrito" disabled={!carrito[p.id]}><Trash2 size={13} color="var(--red)" /></button>
                         </div>
                       </div>
                     ))}
                   </div>
                 )}
+              </div>
+            </div>
+            <div className="panel mb-16">
+              <div className="panel-head"><div><h3>Tu carrito</h3><p>{items.length} producto(s) · Bs {total.toFixed(2)}</p></div><ShoppingBag size={18} /></div>
+              <div className="panel-body form-stack">
+                {!items.length && <p className="small muted">Aún no agregas productos. Toca una imagen o el botón +.</p>}
+                {items.map((i) => {
+                  const p = (tienda?.productos || []).find((x) => x.id === i.producto_id);
+                  return (
+                    <div className="cart-item" key={i.producto_id}>
+                      <div className="ci-copy">
+                        {imagenDe(p) && <img src={imagenDe(p)} alt={i.nombre} style={{ width: 34, height: 34, objectFit: 'cover', borderRadius: 6 }} />}
+                        <div><strong>{i.nombre}</strong><span className="cell-sub">Bs {Number(i.precio).toFixed(2)} c/u</span></div>
+                      </div>
+                      <div className="inline">
+                        <button className="icon-btn" onClick={() => cambiar(i.producto_id, -1)} aria-label="Quitar uno"><Minus size={13} /></button>
+                        <strong>{i.cantidad}</strong>
+                        <button className="icon-btn" onClick={() => cambiar(i.producto_id, 1)} aria-label="Agregar uno"><Plus size={13} /></button>
+                        <button className="icon-btn" onClick={() => setCarrito((c) => { const n = { ...c }; delete n[i.producto_id]; return n; })} aria-label="Borrar producto"><Trash2 size={13} color="var(--red)" /></button>
+                        <strong>Bs {(i.precio * i.cantidad).toFixed(2)}</strong>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
             <button className="btn btn-primary btn-block mb-16" disabled={!items.length} onClick={() => setPaso(3)}>
