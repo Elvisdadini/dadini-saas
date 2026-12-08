@@ -6,6 +6,7 @@ const { nextId, nextCode, round2 } = require('../utils');
 const horario = require('../horario');
 const { puntoDentroPoligono, esCoordenaValida } = require('../geo');
 const { audit } = require('../utils');
+const { subirFoto } = require('../fotos');
 
 const router = express.Router();
 
@@ -30,11 +31,25 @@ router.get('/productos', (req, res) => {
   const productos = (db.productos || [])
     .filter((p) => p.activo !== false && Number(p.sucursal_id || 1) === Number(sucursal.id))
     .map(({ costo, ...p }) => ({ ...p }));
+  const hoy = horario.fechaBolivia();
+  const promociones = (db.promociones || [])
+    .filter((p) => p.activo !== false && p.mostrar_tienda === true
+      && (!p.fecha_inicio || String(p.fecha_inicio).slice(0, 10) <= hoy)
+      && (!p.fecha_fin || String(p.fecha_fin).slice(0, 10) >= hoy))
+    .map(({ imagenes, ...p }) => ({ ...p, imagenes: imagenes || [] }));
+  const descuentos = (db.configuracion?.descuentos_globales || []).filter((d) => d.activo !== false);
+  const empresa = db.configuracion?.empresa || {};
+  const fiscal = db.configuracion?.fiscal || {};
+  const qrs = (db.qrs_pago || []).filter((q) => q.activo !== false).map(({ QR, qr, ...q }) => ({ ...q, imagen: QR || qr || q.url || q.imagen_url || null }));
   res.json({
     sucursal: { id: sucursal.id, nombre: sucursal.nombre || 'DADINI' },
     horario: horario.estadoVentas(),
     tienda_activa: db.configuracion?.horarios?.tienda_virtual !== false,
-    productos,
+    productos, promociones, descuentos, qrs,
+    datos_pago: {
+      empresa: empresa.nombre || 'DADINI', nit: fiscal.nit || empresa.nit || '',
+      banco: empresa.banco || '', cuenta: empresa.cuenta || '', ci: empresa.ci || '',
+    },
   });
 });
 
@@ -56,7 +71,45 @@ router.post('/cliente', (req, res) => {
   });
 });
 
-router.post('/pedido', (req, res) => {
+router.post('/registrar-cliente', (req, res) => {
+  const db = load();
+  const sucursal = sucursalDe(req);
+  const telefono = String(req.body?.telefono || '').replace(/\D/g, '');
+  if (telefono.length < 7) return res.status(400).json({ error: 'Ingresa un número de celular válido.' });
+  if (!String(req.body?.nombre || '').trim()) return res.status(400).json({ error: 'Ingresa tu nombre.' });
+  const existente = (db.clientes || []).find((c) => Number(c.sucursal_id || 1) === Number(sucursal.id)
+    && String(c.whatsapp || c.telefono || '').replace(/\D/g, '') === telefono);
+  if (existente) return res.json({ encontrado: true, cliente: existente });
+  const cliente = {
+    id: nextId(db.clientes), codigo: `CLI-${String(nextId(db.clientes)).padStart(3, '0')}`,
+    nombre: String(req.body.nombre).trim(),
+    razon_social: String(req.body?.razon_social || '').trim() || null,
+    nit: String(req.body?.nit || '').trim() || null,
+    ci: String(req.body?.ci || '').trim() || null,
+    email: String(req.body?.email || '').trim() || '',
+    tipo: String(req.body?.tipo || 'minorista'),
+    zona: String(req.body?.zona || ''),
+    direccion: String(req.body?.direccion || ''),
+    telefono, whatsapp: telefono,
+    latitud: req.body?.latitud || null, longitud: req.body?.longitud || null,
+    saldo: 0, activo: true, sucursal_id: sucursal.id, origen: 'tienda_virtual',
+    created_at: new Date().toISOString(),
+  };
+  db.clientes.push(cliente);
+  audit(db, { user: { id: null, nombre: cliente.nombre, rol: 'cliente', sucursal_id: sucursal.id } },
+    'Cliente registrado desde tienda virtual', 'Clientes', `${cliente.codigo} · ${cliente.nombre}`);
+  save();
+  return res.status(201).json({
+    encontrado: true,
+    cliente: {
+      id: cliente.id, nombre: cliente.nombre, codigo: cliente.codigo,
+      direccion: cliente.direccion, latitud: cliente.latitud, longitud: cliente.longitud,
+      zona: cliente.zona, whatsapp: cliente.whatsapp,
+    },
+  });
+});
+
+router.post('/pedido', async (req, res) => {
   const db = load();
   const sucursal = sucursalDe(req);
   const cfg = db.configuracion?.horarios || {};
@@ -70,7 +123,12 @@ router.post('/pedido', (req, res) => {
   if (!cliente) {
     cliente = {
       id: nextId(db.clientes), codigo: `CLI-${String(nextId(db.clientes)).padStart(3, '0')}`,
-      nombre: String(req.body?.nombre || `Cliente ${telefono}`).trim(), tipo: 'minorista',
+      nombre: String(req.body?.nombre || `Cliente ${telefono}`).trim(),
+      razon_social: String(req.body?.razon_social || '').trim() || null,
+      nit: String(req.body?.nit || '').trim() || null,
+      ci: String(req.body?.ci || '').trim() || null,
+      email: String(req.body?.email || '').trim() || '',
+      tipo: 'minorista',
       zona: '', direccion: String(req.body?.direccion || ''), telefono, whatsapp: telefono,
       latitud: req.body?.latitud || null, longitud: req.body?.longitud || null,
       saldo: 0, activo: true, sucursal_id: sucursal.id, origen: 'tienda_virtual',
@@ -102,11 +160,21 @@ router.post('/pedido', (req, res) => {
   if (!lineas.length) return res.status(400).json({ error: 'Ningún producto está disponible.' });
 
   const entrega = horario.proximoDiaLaboral(horario.fechaBolivia());
+  const pagoMetodo = ['contra_entrega', 'qr', 'transferencia'].includes(req.body?.pago_metodo)
+    ? req.body.pago_metodo : 'contra_entrega';
   const pedido = {
     id: nextId(db.pedidos), codigo: nextCode(db.pedidos, 'codigo', 'VTA', 1001),
     cliente_id: cliente.id, cliente_nombre: cliente.nombre, whatsapp_cliente: telefono,
     vendedor_id: null, usuario_id: null, canal: 'tienda_virtual', estado: 'preparando',
-    estado_pago: 'pendiente', forma_pago: req.body?.forma_pago || 'contra_entrega',
+    estado_pago: pagoMetodo === 'contra_entrega' ? 'por_cobrar' : 'pendiente_validacion',
+    pago_metodo: pagoMetodo, pago_estado: pagoMetodo === 'contra_entrega' ? 'por_cobrar' : 'pendiente',
+    qr_id: req.body?.qr_id ? Number(req.body.qr_id) : null,
+    datos_factura: {
+      nombre: req.body?.factura_nombre || cliente.razon_social || cliente.nombre,
+      nit: req.body?.factura_nit || cliente.nit || cliente.ci || '',
+      ci: req.body?.factura_ci || cliente.ci || null,
+      tipo: req.body?.factura_tipo || 'nota_entrega',
+    },
     items: lineas, subtotal: total, total, saldo: total, es_preventa: false,
     entrega_direccion: req.body?.direccion || cliente.direccion || '',
     latitud: punto?.latitud || null, longitud: punto?.longitud || null,
@@ -122,6 +190,49 @@ router.post('/pedido', (req, res) => {
     ok: true, pedido: { id: pedido.id, codigo: pedido.codigo, total: pedido.total, entrega },
     cliente: { nombre: cliente.nombre, direccion: pedido.entrega_direccion, zona: cliente.zona },
   });
+});
+
+function pedidoPorCodigo(db, codigo) {
+  return (db.pedidos || []).find((p) => p.codigo === String(codigo).trim().toUpperCase()
+    || Number(p.id) === Number(codigo));
+}
+
+// Estado público del pedido: el cliente ve si su pago fue validado y cuándo
+// se entrega. El código también lo usa el distribuidor en la app.
+router.get('/pedido/:codigo', (req, res) => {
+  const db = load();
+  const pedido = pedidoPorCodigo(db, req.params.codigo);
+  if (!pedido) return res.status(404).json({ error: 'Pedido no encontrado.' });
+  res.json({
+    codigo: pedido.codigo, estado: pedido.estado, total: pedido.total,
+    pago_metodo: pedido.pago_metodo, pago_estado: pedido.pago_estado,
+    comprobante_pago: pedido.comprobante_pago_url || null,
+    entrega: pedido.fecha_entrega_programada || null,
+    direccion: pedido.entrega_direccion || '',
+    datos_factura: pedido.datos_factura || null,
+    items: pedido.items || [],
+    factura: pedido.factura || null,
+  });
+});
+
+// El cliente adjunta el comprobante de QR o transferencia.
+router.post('/pedido/:codigo/comprobante', async (req, res) => {
+  const db = load();
+  const pedido = pedidoPorCodigo(db, req.params.codigo);
+  if (!pedido) return res.status(404).json({ error: 'Pedido no encontrado.' });
+  if (pedido.pago_estado === 'validado') return res.status(400).json({ error: 'El pago ya fue validado.' });
+  try {
+    const foto = await subirFoto(req.body?.imagen, `pago-${pedido.codigo}`);
+    pedido.comprobante_pago_url = foto.url;
+    pedido.pago_estado = 'en_revision';
+    pedido.updated_at = new Date().toISOString();
+    audit(db, { user: { id: null, nombre: pedido.cliente_nombre, rol: 'cliente', sucursal_id: pedido.sucursal_id } },
+      'Comprobante de pago enviado', 'Ventas', `${pedido.codigo} · ${pedido.pago_metodo}`);
+    save();
+    return res.json({ ok: true, pago_estado: pedido.pago_estado, comprobante: foto.url });
+  } catch (error) {
+    return res.status(400).json({ error: error.message });
+  }
 });
 
 module.exports = router;

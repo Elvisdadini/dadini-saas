@@ -854,4 +854,25 @@ router.put('/:id', requireActividad('vender'), horario.requireHorarioVentas, req
   return res.json({ pedido: pedidoResumen(db, pedido, true) });
 });
 
+// El distribuidor (o administración) valida el pago de un pedido de la tienda
+// virtual. Hasta entonces el cliente ve el estado "en revisión".
+router.post('/:id/validar-pago-tienda', requireActividad('cobrar'), allow('admin', 'dueno', 'distribucion', 'cobranzas'), (req, res) => {
+  const db = load();
+  const pedido = db.pedidos.find((p) => p.id === Number(req.params.id));
+  if (!pedido) return res.status(404).json({ error: 'Pedido no encontrado.' });
+  if (pedido.origen !== 'tienda_virtual') return res.status(400).json({ error: 'No es un pedido de la tienda virtual.' });
+  if (req.user.rol === 'distribucion' && Number(pedido.repartidor_asignado_id || 0) !== Number(req.user.repartidor_id || 0)) {
+    return res.status(403).json({ error: 'Este pedido no está en tu ruta.' });
+  }
+  pedido.pago_estado = 'validado';
+  pedido.estado_pago = 'pagado';
+  pedido.pago_validado_por = req.user.id;
+  pedido.pago_validado_en = new Date().toISOString();
+  pedido.pago_estado_detalle = String(req.body?.nota || '').trim() || null;
+  pedido.updated_at = new Date().toISOString();
+  audit(db, req, 'Pago de tienda virtual validado', 'Ventas', `${pedido.codigo} · Bs ${pedido.total}`);
+  save();
+  return res.json({ ok: true, pedido: pedidoResumen(db, pedido, true) });
+});
+
 module.exports = router;

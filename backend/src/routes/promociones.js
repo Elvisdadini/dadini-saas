@@ -78,6 +78,7 @@ function normalizar(body) {
     fecha_inicio: body.fecha_inicio || new Date().toISOString().slice(0, 10),
     fecha_fin: body.fecha_fin || null,
     activa: body.activa !== false,
+    mostrar_tienda: body.mostrar_tienda === true,
     prioridad: num(body.prioridad, 5),
     imagenes: Array.isArray(body.imagenes) ? body.imagenes.slice(0, 2) : [],
   };

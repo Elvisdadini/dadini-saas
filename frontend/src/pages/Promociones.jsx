@@ -25,7 +25,7 @@ const VACIA = {
   dos_por_uno: { paga: 2, gratis: 1 },
   bonificacion: { requiere_cantidad: 2, producto_id: '', cantidad: 1 },
   mixto: { items: [{ producto_id: '', cantidad: 1 }], descuento_porcentaje: 10, bonificacion_producto_id: '', bonificacion_cantidad: 0 },
-  fecha_inicio: hoy(), fecha_fin: en60(), activa: true, prioridad: 5, imagenes: [],
+  fecha_inicio: hoy(), fecha_fin: en60(), activa: true, mostrar_tienda: false, prioridad: 5, imagenes: [],
 };
 
 export default function Promociones() {
@@ -100,6 +100,7 @@ export default function Promociones() {
           bonificacion_cantidad: Number(form.mixto.bonificacion_cantidad) || 0,
         },
         prioridad: Number(form.prioridad) || 0,
+        mostrar_tienda: Boolean(form.mostrar_tienda),
       };
       if (editando) await api.put(`/promociones/${editando.id}`, payload);
       else await api.post('/promociones', payload);
@@ -214,6 +215,7 @@ export default function Promociones() {
             <div className="field"><label>Desde</label><input type="date" className="input" value={form.fecha_inicio} onChange={(e) => setForm({ ...form, fecha_inicio: e.target.value })} /></div>
             <div className="field"><label>Hasta</label><input type="date" className="input" value={form.fecha_fin} onChange={(e) => setForm({ ...form, fecha_fin: e.target.value })} /></div>
             <div className="field"><label>Prioridad</label><input type="number" className="input" value={form.prioridad} onChange={(e) => setForm({ ...form, prioridad: e.target.value })} /></div>
+            <label className="check"><input type="checkbox" checked={!!form.mostrar_tienda} onChange={(e) => setForm({ ...form, mostrar_tienda: e.target.checked })} /> Mostrar en la tienda virtual</label>
           </div>
           <div className="field-row">
             <div className="field"><label>Productos participantes</label>

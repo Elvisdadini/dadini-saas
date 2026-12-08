@@ -1,33 +1,56 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Clock3, MapPin, Minus, Plus, ShoppingBag, Smartphone } from 'lucide-react';
+import {
+  BadgePercent, CheckCircle2, Clock3, CreditCard, MapPin, Minus, Plus, QrCode,
+  Smartphone, ShoppingBag, Upload,
+} from 'lucide-react';
 import { api } from '../api';
+import { optimizarImagen } from '../imagen';
 import { Badge, EmptyState, PageHeader, SkeletonRows, useToast } from '../ui';
+
+const VACIO_CLIENTE = { nombre: '', razon_social: '', nit: '', ci: '', email: '', direccion: '' };
 
 export default function Tienda() {
   const toast = useToast();
-  const [productos, setProductos] = useState([]);
-  const [horario, setHorario] = useState(null);
+  const [paso, setPaso] = useState(1);
+  const [tienda, setTienda] = useState(null);
   const [cargando, setCargando] = useState(true);
   const [telefono, setTelefono] = useState('');
-  const [cliente, setCliente] = useState(null);
   const [buscando, setBuscando] = useState(false);
+  const [registro, setRegistro] = useState(VACIO_CLIENTE);
+  const [cliente, setCliente] = useState(null);
   const [carrito, setCarrito] = useState({});
   const [entrega, setEntrega] = useState({ direccion: '', latitud: '', longitud: '', cambiar_ubicacion: false });
-  const [formaPago, setFormaPago] = useState('contra_entrega');
+  const [pagoMetodo, setPagoMetodo] = useState('contra_entrega');
+  const [qrId, setQrId] = useState('');
+  const [comprobante, setComprobante] = useState(null);
   const [enviando, setEnviando] = useState(false);
-  const [confirmado, setConfirmado] = useState(null);
+  const [pedido, setPedido] = useState(null);
+  const [estadoPago, setEstadoPago] = useState(null);
 
   const cargar = useCallback(async () => {
     setCargando(true);
     try {
       const r = await api.get('/tienda/productos');
-      setProductos(r.productos || []);
-      setHorario(r.horario || null);
+      setTienda(r);
       if (r.tienda_virtual === false) toast('La tienda virtual está desactivada temporalmente.', 'error');
     } catch (error) { toast(error.message, 'error'); } finally { setCargando(false); }
   }, [toast]);
 
   useEffect(() => { cargar(); }, [cargar]);
+
+  useEffect(() => {
+    if (!pedido?.codigo) return undefined;
+    let vivo = true;
+    const consultar = async () => {
+      try {
+        const r = await api.get(`/tienda/pedido/${pedido.codigo}`);
+        if (vivo) setEstadoPago(r);
+      } catch (error) { /* silencio */ }
+    };
+    consultar();
+    const timer = window.setInterval(consultar, 6000);
+    return () => { vivo = false; window.clearInterval(timer); };
+  }, [pedido?.codigo]);
 
   const buscarCliente = async () => {
     setBuscando(true);
@@ -35,12 +58,26 @@ export default function Tienda() {
       const r = await api.post('/tienda/cliente', { telefono });
       if (r.encontrado) {
         setCliente(r.cliente);
-        setEntrega((e) => ({ ...e, direccion: r.cliente.direccion || e.direccion }));
-        toast.exito(`Hola, ${r.cliente.nombre}`, 'Encontramos tus datos y tu ubicación registrada.');
+        setRegistro((x) => ({ ...x, nombre: r.cliente.nombre, direccion: r.cliente.direccion || '' }));
+        setEntrega((e) => ({ ...e, direccion: r.cliente.direccion || '' }));
+        setPaso(2);
+        toast.exito(`Hola, ${r.cliente.nombre}`, 'Encontramos tus datos. Elige tus productos.');
       } else {
         setCliente(null);
-        toast('No encontramos ese número. Puedes registrarte al confirmar el pedido.', 'info');
+        toast('No encontramos ese número. Regístrate para la entrega.', 'info');
       }
+    } catch (error) { toast(error.message, 'error'); } finally { setBuscando(false); }
+  };
+
+  const registrarCliente = async () => {
+    if (!registro.nombre.trim() || !registro.direccion.trim()) return toast('Nombre y dirección son obligatorios.', 'error');
+    setBuscando(true);
+    try {
+      const r = await api.post('/tienda/registrar-cliente', { ...registro, telefono });
+      setCliente(r.cliente);
+      setEntrega((e) => ({ ...e, direccion: registro.direccion }));
+      setPaso(2);
+      toast.exito('Registro completado', 'Ahora elige tus productos y promociones.');
     } catch (error) { toast(error.message, 'error'); } finally { setBuscando(false); }
   };
 
@@ -48,11 +85,8 @@ export default function Tienda() {
     if (!navigator.geolocation) return toast('Tu dispositivo no soporta ubicación.', 'error');
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        setEntrega((e) => ({
-          ...e, cambiar_ubicacion: true,
-          latitud: pos.coords.latitude, longitud: pos.coords.longitude,
-        }));
-        toast.exito('Ubicación capturada', 'Al confirmar, la geocerca asignará tu zona y la entrega más cercana.');
+        setEntrega((e) => ({ ...e, cambiar_ubicacion: true, latitud: pos.coords.latitude, longitud: pos.coords.longitude }));
+        toast.exito('Ubicación capturada', 'La geocerca asignará tu zona al confirmar.');
       },
       () => toast('Activa el GPS y vuelve a intentar.', 'error'),
       { enableHighAccuracy: true, timeout: 10000 },
@@ -68,112 +102,198 @@ export default function Tienda() {
   });
 
   const items = Object.entries(carrito).map(([id, cantidad]) => {
-    const producto = productos.find((p) => p.id === Number(id));
-    return producto ? { producto_id: producto.id, cantidad, nombre: producto.nombre, precio: producto.precio } : null;
+    const p = (tienda?.productos || []).find((x) => x.id === Number(id));
+    return p ? { producto_id: p.id, cantidad, nombre: p.nombre, precio: p.precio } : null;
   }).filter(Boolean);
   const total = items.reduce((s, i) => s + i.precio * i.cantidad, 0);
 
-  const confirmar = async () => {
+  const confirmarPedido = async () => {
     if (!items.length) return toast('Agrega productos a tu pedido.', 'error');
     setEnviando(true);
     try {
       const r = await api.post('/tienda/pedido', {
-        telefono, nombre: cliente?.nombre, items: items.map(({ producto_id, cantidad }) => ({ producto_id, cantidad })),
+        telefono, nombre: cliente?.nombre || registro.nombre,
+        razon_social: registro.razon_social, nit: registro.nit, ci: registro.ci,
+        factura_nombre: registro.razon_social || registro.nombre || cliente?.nombre,
+        factura_nit: registro.nit || registro.ci || '',
+        factura_tipo: registro.nit || registro.ci ? 'factura' : 'nota_entrega',
+        items: items.map(({ producto_id, cantidad }) => ({ producto_id, cantidad })),
         direccion: entrega.direccion, latitud: entrega.latitud, longitud: entrega.longitud,
-        cambiar_ubicacion: entrega.cambiar_ubicacion, forma_pago: formaPago,
+        cambiar_ubicacion: entrega.cambiar_ubicacion,
+        pago_metodo: pagoMetodo, qr_id: qrId ? Number(qrId) : null,
       });
-      setConfirmado(r);
-      setCarrito({});
-      toast.exito(`Pedido ${r.pedido.codigo} registrado`, `Entrega programada para el ${r.pedido.entrega}.`);
+      setPedido(r);
+      setEstadoPago(null);
+      setPaso(4);
+      toast.exito(`Pedido ${r.pedido.codigo} registrado`, pagoMetodo === 'contra_entrega'
+        ? `Entrega prevista para el ${r.pedido.entrega}.`
+        : 'Adjunta tu comprobante de pago para validarlo.');
     } catch (error) { toast(error.message, 'error'); } finally { setEnviando(false); }
   };
 
-  if (confirmado) {
-    return (
-      <div className="login-form-wrap">
-        <div className="login-form" style={{ maxWidth: 560 }}>
-          <CheckCircle2 size={42} color="var(--green)" />
-          <h2>¡Pedido confirmado!</h2>
-          <p>Tu pedido <strong>{confirmado.pedido.codigo}</strong> fue registrado.</p>
-          <div className="summary-box mt-16">
-            <p><strong>Total:</strong> Bs {Number(confirmado.pedido.total).toFixed(2)}</p>
-            <p><strong>Entrega:</strong> {confirmado.pedido.entrega} {confirmado.cliente?.zona ? `· Zona ${confirmado.cliente.zona}` : ''}</p>
-            <p><strong>Dirección:</strong> {confirmado.cliente?.direccion || 'La registrada en tu ficha'}</p>
-          </div>
-          <p className="small muted mt-16">Te esperamos. Si necesitas cambiar la entrega, llámanos al WhatsApp.</p>
-        </div>
-      </div>
-    );
-  }
+  const enviarComprobantePago = async (evento) => {
+    const archivo = evento.target.files?.[0];
+    if (!archivo) return;
+    setEnviando(true);
+    try {
+      const imagen = await optimizarImagen(archivo, 900, 0.75);
+      const r = await api.post(`/tienda/pedido/${pedido.pedido.codigo}/comprobante`, { imagen });
+      setEstadoPago({ ...(estadoPago || {}), pago_estado: r.pago_estado, comprobante_pago: r.comprobante });
+      toast.exito('Comprobante enviado', 'El distribuidor validará tu pago durante la entrega.');
+    } catch (error) { toast(error.message, 'error'); } finally { setEnviando(false); }
+  };
+
+  const pagos = tienda?.datos_pago || {};
+  const qrActivo = (tienda?.qrs || []).find((q) => Number(q.id) === Number(qrId)) || (tienda?.qrs || [])[0];
 
   return (
     <div className="movil-app" style={{ minHeight: '100vh', paddingBottom: 30 }}>
       <div style={{ padding: '18px 16px', background: '#061c33', color: '#fff' }}>
         <strong style={{ fontSize: 22 }}>DADINI · Tienda virtual</strong>
-        <p style={{ margin: '4px 0 0', color: '#9fc6e8', fontSize: 12 }}>Haz tu pedido ahora, lo entregamos el próximo día laboral.</p>
+        <p style={{ margin: '4px 0 0', color: '#9fc6e8', fontSize: 12 }}>Pedidos online, entrega el próximo día laboral.</p>
       </div>
       <PageHeader eyebrow="Tienda virtual" title="Pide desde donde estés"
-        subtitle="Ingresa tu celular, elige productos y programa tu entrega." />
+        subtitle="Identifícate, elige productos y programa tu entrega." />
 
       <div className="movil-main" style={{ padding: '0 16px' }}>
-        <div className="panel mb-16">
-          <div className="panel-head"><div><h3>1 · Identifícate</h3><p>Con tu celular encontramos tus datos y tu ubicación.</p></div><Smartphone size={18} /></div>
-          <div className="panel-body">
-            <div className="inline">
-              <input className="input" inputMode="tel" placeholder="Ej. 77954683" value={telefono} onChange={(e) => setTelefono(e.target.value)} />
-              <button className="btn btn-primary btn-sm" onClick={buscarCliente} disabled={buscando || telefono.length < 7}>{buscando ? 'Buscando…' : 'Buscar'}</button>
-            </div>
-            {cliente && (
-              <div className="notice notice-success mt-8"><CheckCircle2 size={14} /> {cliente.nombre} · {cliente.direccion || 'Sin dirección'} {cliente.zona ? `· Zona ${cliente.zona}` : ''}</div>
-            )}
-          </div>
-        </div>
-
-        <div className="panel mb-16">
-          <div className="panel-head"><div><h3>2 · Elige tus productos</h3><p>Precios finales, sin sorpresas.</p></div><ShoppingBag size={18} /></div>
-          <div className="panel-body">
-            {cargando ? <SkeletonRows rows={4} /> : !productos.length ? <EmptyState title="Sin productos" message="La tienda aún no tiene productos publicados." /> : (
-              <div className="pos-products">
-                {productos.map((p) => (
-                  <div className="pos-product" key={p.id}>
-                    <span className="pp-emoji">{p.emoji || '📦'}</span>
-                    <strong>{p.nombre}</strong>
-                    <span className="small muted">Bs {Number(p.precio || 0).toFixed(2)}</span>
-                    <div className="inline">
-                      <button className="icon-btn" onClick={() => cambiar(p.id, -1)} aria-label="Quitar"><Minus size={13} /></button>
-                      <strong>{carrito[p.id] || 0}</strong>
-                      <button className="icon-btn" onClick={() => cambiar(p.id, 1)} aria-label="Agregar"><Plus size={13} /></button>
-                    </div>
+        {paso === 1 && (
+          <div className="panel mb-16">
+            <div className="panel-head"><div><h3>1 · Identifícate</h3><p>Con tu celular encontramos tus datos y tu ubicación registrada.</p></div><Smartphone size={18} /></div>
+            <div className="panel-body form-stack">
+              <div className="inline">
+                <input className="input" inputMode="tel" placeholder="Ej. 77954683" value={telefono} onChange={(e) => setTelefono(e.target.value)} />
+                <button className="btn btn-primary btn-sm" onClick={buscarCliente} disabled={buscando || telefono.length < 7}>{buscando ? 'Buscando…' : 'Buscar'}</button>
+              </div>
+              {!cliente && (
+                <>
+                  <div className="divider" />
+                  <strong className="small">¿No estás registrado? Completa tus datos de entrega y factura</strong>
+                  <div className="field-row">
+                    <div className="field"><label>Nombre completo</label><input className="input" value={registro.nombre} onChange={(e) => setRegistro({ ...registro, nombre: e.target.value })} /></div>
+                    <div className="field"><label>Razón social (opcional)</label><input className="input" value={registro.razon_social} onChange={(e) => setRegistro({ ...registro, razon_social: e.target.value })} /></div>
                   </div>
-                ))}
+                  <div className="field-row">
+                    <div className="field"><label>CI</label><input className="input" value={registro.ci} onChange={(e) => setRegistro({ ...registro, ci: e.target.value })} /></div>
+                    <div className="field"><label>NIT</label><input className="input" value={registro.nit} onChange={(e) => setRegistro({ ...registro, nit: e.target.value })} /></div>
+                  </div>
+                  <div className="field"><label>Correo (opcional)</label><input className="input" type="email" value={registro.email} onChange={(e) => setRegistro({ ...registro, email: e.target.value })} /></div>
+                  <div className="field"><label>Dirección de entrega</label><input className="input" value={registro.direccion} onChange={(e) => setRegistro({ ...registro, direccion: e.target.value })} /></div>
+                  <button className="btn btn-primary btn-block" onClick={registrarCliente} disabled={buscando}>Registrarme y continuar</button>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+
+        {paso === 2 && (
+          <>
+            {(tienda?.promociones || []).length > 0 && (
+              <div className="panel mb-16">
+                <div className="panel-head"><div><h3>Promociones vigentes</h3><p>Se aplican automáticamente al confirmar.</p></div><BadgePercent size={18} /></div>
+                <div className="panel-body inline" style={{ gap: 8, flexWrap: 'wrap' }}>
+                  {tienda.promociones.map((p) => <Badge key={p.id} tone="orange">{p.nombre} · {p.tipo}</Badge>)}
+                  {(tienda.descuentos || []).map((d) => <Badge key={d.id} tone="green">{d.nombre} · {d.porcentaje}%</Badge>)}
+                </div>
               </div>
             )}
-          </div>
-        </div>
+            <div className="panel mb-16">
+              <div className="panel-head"><div><h3>2 · Productos</h3><p>Toca + para agregar al carrito.</p></div><ShoppingBag size={18} /></div>
+              <div className="panel-body">
+                {cargando ? <SkeletonRows rows={4} /> : !(tienda?.productos || []).length ? <EmptyState title="Sin productos" message="La tienda aún no tiene productos publicados." /> : (
+                  <div className="pos-products">
+                    {(tienda.productos || []).map((p) => (
+                      <div className="pos-product" key={p.id}>
+                        <span className="pp-emoji">{p.emoji || '📦'}</span>
+                        <strong>{p.nombre}</strong>
+                        <span className="small muted">Bs {Number(p.precio || 0).toFixed(2)}</span>
+                        <div className="inline">
+                          <button className="icon-btn" onClick={() => cambiar(p.id, -1)} aria-label="Quitar"><Minus size={13} /></button>
+                          <strong>{carrito[p.id] || 0}</strong>
+                          <button className="icon-btn" onClick={() => cambiar(p.id, 1)} aria-label="Agregar"><Plus size={13} /></button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+            <button className="btn btn-primary btn-block mb-16" disabled={!items.length} onClick={() => setPaso(3)}>
+              Continuar al carrito · {items.length} producto(s) · Bs {total.toFixed(2)}
+            </button>
+          </>
+        )}
 
-        <div className="panel mb-16">
-          <div className="panel-head"><div><h3>3 · Entrega</h3><p>{horario?.proximo_dia_laboral ? `Próximo día laboral: ${horario.proximo_dia_laboral}` : 'Programaremos el siguiente día hábil.'}</p></div><MapPin size={18} /></div>
-          <div className="panel-body form-stack">
-            <div className="field"><label>Dirección de entrega</label><input className="input" value={entrega.direccion} onChange={(e) => setEntrega({ ...entrega, direccion: e.target.value, cambiar_ubicacion: true })} placeholder="Calle, número, referencia" /></div>
-            <label className="check"><input type="checkbox" checked={entrega.cambiar_ubicacion} onChange={(e) => setEntrega({ ...entrega, cambiar_ubicacion: e.target.checked })} /> Usar una ubicación diferente a la registrada</label>
-            <button className="btn btn-outline btn-sm" onClick={ubicar}><MapPin size={13} /> Capturar mi ubicación actual</button>
-            {(entrega.latitud || entrega.longitud) && <Badge tone="green">Ubicación lista · la geocerca asignará tu zona</Badge>}
-            <div className="field"><label>Forma de pago</label>
-              <select className="select" value={formaPago} onChange={(e) => setFormaPago(e.target.value)}>
-                <option value="contra_entrega">Contra entrega</option><option value="efectivo">Efectivo al entregar</option><option value="qr">QR / transferencia</option>
-              </select>
+        {paso === 3 && (
+          <div className="panel mb-16">
+            <div className="panel-head"><div><h3>3 · Entrega y pago</h3><p>{tienda?.horario?.proximo_dia_laboral ? `Entrega prevista: ${tienda.horario.proximo_dia_laboral}` : 'Programaremos el siguiente día laboral.'}</p></div><MapPin size={18} /></div>
+            <div className="panel-body form-stack">
+              <div className="field"><label>Dirección de entrega</label><input className="input" value={entrega.direccion} onChange={(e) => setEntrega({ ...entrega, direccion: e.target.value, cambiar_ubicacion: true })} /></div>
+              <label className="check"><input type="checkbox" checked={entrega.cambiar_ubicacion} onChange={(e) => setEntrega({ ...entrega, cambiar_ubicacion: e.target.checked })} /> Usar otra ubicación</label>
+              <button className="btn btn-outline btn-sm" onClick={ubicar}><MapPin size={13} /> Capturar mi ubicación actual</button>
+              {(entrega.latitud || entrega.longitud) && <Badge tone="green">Ubicación lista · se asignará la zona por geocerca</Badge>}
+              <div className="divider" />
+              <strong className="small">Forma de pago</strong>
+              <label className="check"><input type="radio" name="pago" checked={pagoMetodo === 'contra_entrega'} onChange={() => setPagoMetodo('contra_entrega')} /> Contra entrega</label>
+              <label className="check"><input type="radio" name="pago" checked={pagoMetodo === 'qr'} onChange={() => setPagoMetodo('qr')} /> Pagar con QR</label>
+              <label className="check"><input type="radio" name="pago" checked={pagoMetodo === 'transferencia'} onChange={() => setPagoMetodo('transferencia')} /> Transferencia bancaria</label>
+              {pagoMetodo === 'qr' && (
+                <div className="preview-box">
+                  {qrActivo?.imagen ? <img src={qrActivo.imagen} alt="QR de pago" style={{ maxWidth: 180 }} /> : <QrCode size={48} />}
+                  <p><strong>Total a pagar: Bs {total.toFixed(2)}</strong></p>
+                  <select className="select" value={qrId} onChange={(e) => setQrId(e.target.value)}>
+                    <option value="">QR principal</option>
+                    {(tienda?.qrs || []).map((q) => <option key={q.id} value={q.id}>{q.nombre || `QR ${q.id}`}</option>)}
+                  </select>
+                </div>
+              )}
+              {pagoMetodo === 'transferencia' && (
+                <div className="preview-box">
+                  <p><strong>{pagos.empresa}</strong> · NIT {pagos.nit}</p>
+                  {pagos.banco && <p>Banco: {pagos.banco}</p>}
+                  {pagos.cuenta && <p>Cuenta: {pagos.cuenta}</p>}
+                  <p><strong>Total a transferir: Bs {total.toFixed(2)}</strong></p>
+                  <small className="muted">Referencia: tu número de pedido.</small>
+                </div>
+              )}
+              <button className="btn btn-primary btn-block" onClick={confirmarPedido} disabled={enviando}>
+                {enviando ? 'Enviando pedido…' : `Confirmar pedido · Bs ${total.toFixed(2)}`}
+              </button>
+              <button className="btn btn-ghost btn-block" onClick={() => setPaso(2)}>Volver a productos</button>
             </div>
           </div>
-        </div>
+        )}
 
-        <div className="panel mb-16">
-          <div className="panel-head"><div><h3>Resumen</h3><p>{items.length} producto(s) · total Bs {total.toFixed(2)}</p></div><Clock3 size={18} /></div>
-          <div className="panel-body">
-            <button className="btn btn-primary btn-block" onClick={confirmar} disabled={enviando || !items.length}>
-              {enviando ? 'Enviando pedido…' : `Confirmar pedido · Bs ${total.toFixed(2)}`}
-            </button>
+        {paso === 4 && pedido && (
+          <div className="panel mb-16">
+            <div className="panel-head"><div><h3>{pedido.pedido.codigo}</h3><p>Guarda este código: lo usará el distribuidor para confirmar tu entrega.</p></div><CheckCircle2 size={20} color="var(--green)" /></div>
+            <div className="panel-body form-stack">
+              <div className="notice notice-success"><CheckCircle2 size={14} /> Pedido registrado · entrega prevista {pedido.pedido.entrega}</div>
+              <p><strong>Total:</strong> Bs {Number(pedido.pedido.total).toFixed(2)}</p>
+              {pagoMetodo !== 'contra_entrega' && (
+                <>
+                  <div className="divider" />
+                  <strong className="small">{pagoMetodo === 'qr' ? 'Escanea el QR y paga' : 'Transfiere a la cuenta mostrada'}</strong>
+                  {pagoMetodo === 'qr' && qrActivo?.imagen && <img src={qrActivo.imagen} alt="QR" style={{ maxWidth: 180 }} />}
+                  <p><strong>Monto:</strong> Bs {Number(pedido.pedido.total).toFixed(2)} · <strong>Referencia:</strong> {pedido.pedido.codigo}</p>
+                  <div className="field"><label>Adjuntar comprobante de pago</label><input type="file" accept="image/*" className="input" onChange={enviarComprobantePago} disabled={enviando || estadoPago?.pago_estado === 'validado'} /></div>
+                  <Badge tone={estadoPago?.pago_estado === 'validado' ? 'green' : estadoPago?.pago_estado === 'en_revision' ? 'amber' : 'gray'}>
+                    {estadoPago?.pago_estado === 'validado' ? 'Pago validado' : estadoPago?.pago_estado === 'en_revision' ? 'Comprobante en revisión' : 'Esperando comprobante'}
+                  </Badge>
+                </>
+              )}
+              {estadoPago?.pago_estado === 'validado' && (
+                <div className="notice notice-success">
+                  <CheckCircle2 size={14} /> Pago confirmado. Tu comprobante/factura está listo para la entrega.
+                </div>
+              )}
+              <div className="preview-box">
+                <strong>Código de pedido</strong>
+                <div style={{ fontSize: 26, letterSpacing: 2 }}>{pedido.pedido.codigo}</div>
+                <small className="muted">Muéstralo al distribuidor al recibir tu pedido.</small>
+              </div>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

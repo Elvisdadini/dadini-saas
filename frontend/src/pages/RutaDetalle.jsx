@@ -22,6 +22,8 @@ export default function RutaDetalle() {
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(null);
   const [paradaQuitar, setParadaQuitar] = useState(null);
+  const [pagosTienda, setPagosTienda] = useState([]);
+  const [pagoModal, setPagoModal] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [disponibles, setDisponibles] = useState([]);
   const [nuevo, setNuevo] = useState('');
@@ -68,6 +70,9 @@ export default function RutaDetalle() {
     cargar();
     cargarVisitas();
     cargarTracking();
+    api.get('/pedidos?limit=500')
+      .then((r) => setPagosTienda((r.pedidos || []).filter((p) => p.origen === 'tienda_virtual' && Number(p.ruta_id) === Number(id))))
+      .catch(() => setPagosTienda([]));
     const timer = window.setInterval(() => {
       if (document.visibilityState !== 'visible') return;
       cargarVisitas(); cargar(); cargarTracking();
@@ -424,7 +429,9 @@ export default function RutaDetalle() {
 
         <div className="grid" style={{ gap: 16 }}>
           <div className="panel">
-            <div className="panel-head"><h3>Resumen de la ruta</h3></div>
+            <div className="panel-head"><h3>Resumen de la ruta</h3>
+              {pagosTienda.length > 0 && <button className="btn btn-soft btn-sm" onClick={() => setPagoModal(true)}>Pagos tienda virtual ({pagosTienda.length})</button>}
+            </div>
             <div className="panel-body">
               <div className="info-grid">
                 <div className="info-row"><span>Estado</span><strong><Estado valor={ruta.estado} /></strong></div>
@@ -624,6 +631,34 @@ export default function RutaDetalle() {
         danger={confirm === 'cancelada'}
         loading={busy}
       />
+
+      <Modal open={pagoModal} onClose={() => setPagoModal(false)} title="Pagos de tienda virtual" subtitle="Valida el pago y envía el comprobante al cliente al entregar." size="lg"
+        footer={<button className="btn btn-primary" onClick={() => setPagoModal(false)}>Cerrar</button>}>
+        {pagosTienda.map((p) => (
+          <div className="info-row" key={p.id}>
+            <span>
+              <strong>{p.codigo}</strong> · {p.cliente_nombre}
+              <small className="cell-sub">{p.pago_metodo} · Bs {p.total} · estado: {p.pago_estado || p.estado_pago}</small>
+              {p.comprobante_pago_url && <a className="small" href={p.comprobante_pago_url} target="_blank" rel="noreferrer">Ver comprobante adjunto</a>}
+            </span>
+            <span className="inline">
+              <BotonWhatsapp pedidoId={p.id} telefono={p.whatsapp_cliente} tipo="cobranza"
+                mensaje={`Comprobante de entrega ${p.codigo} por Bs ${p.total}. Entrega programada.`}
+                label="Enviar comprobante" />
+              <button className="btn btn-primary btn-sm" disabled={p.pago_estado === 'validado'}
+                onClick={async () => {
+                  try {
+                    await api.post(`/pedidos/${p.id}/validar-pago-tienda`, { nota: 'Validado por el distribuidor al entregar' });
+                    toast.exito(`Pago de ${p.codigo} validado`, 'El cliente ya puede ver su comprobante.');
+                    const r = await api.get('/pedidos?limit=500');
+                    setPagosTienda((r.pedidos || []).filter((x) => x.origen === 'tienda_virtual' && Number(x.ruta_id) === Number(id)));
+                  } catch (error) { toast(error.message, 'error'); }
+                }}>{p.pago_estado === 'validado' ? 'Validado' : 'Validar pago'}</button>
+            </span>
+          </div>
+        ))}
+        {!pagosTienda.length && <p className="small muted">No hay pedidos de tienda virtual en esta ruta.</p>}
+      </Modal>
 
       <Confirm
         open={paradaQuitar !== null}
