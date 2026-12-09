@@ -32,6 +32,7 @@ export default function Administracion() {
   const [uso, setUso] = useState({});
   const [empresa, setEmpresa] = useState(null);
   const [pin, setPin] = useState('1234');
+  const [branding, setBranding] = useState({ slug: '', titulo: '', color_primario: '#061c33', color_secundario: '#0d3b66', color_acento: '#ff6500', color_fondo: '#f4f7fb', logo_url: '', qr_url: '' });
   const [credito, setCredito] = useState({ aplicar_interes: true, tasa_interes_mensual: 3, dias_gracia: 0, sancion_fija: 0, porcentaje_sancion: 0 });
   const [auditoria, setAuditoria] = useState([]);
   const [acciones, setAcciones] = useState([]);
@@ -73,6 +74,15 @@ export default function Administracion() {
       setCredito(data.credito || data.configuracion.credito || credito);
       const pinData = await api.get('/configuracion/sucursal-pin');
       setPin(pinData.pin || '1234');
+      const marca = await api.get('/configuracion/sucursal-branding');
+      setBranding({
+        slug: marca.slug || '', titulo: marca.tienda?.titulo || '',
+        color_primario: marca.tienda?.color_primario || '#061c33',
+        color_secundario: marca.tienda?.color_secundario || '#0d3b66',
+        color_acento: marca.tienda?.color_acento || '#ff6500',
+        color_fondo: marca.tienda?.color_fondo || '#f4f7fb',
+        logo_url: marca.tienda?.logo_url || '', qr_url: marca.tienda?.qr_url || '',
+      });
     } catch (error) { toast(error.message, 'error'); }
   };
 
@@ -313,6 +323,28 @@ export default function Administracion() {
                       } catch (error) { toast(error.message, 'error'); }
                     }}>Guardar PIN</button>
                   </div>
+                  <div className="divider" />
+                  <h3>Tienda virtual propia</h3>
+                  <div className="field-row">
+                    <div className="field"><label>URL (/tu-empresa)</label><input className="input" value={branding.slug || ''} onChange={(e) => setBranding({ ...branding, slug: e.target.value })} placeholder="inpasa" /></div>
+                    <div className="field"><label>Título de la tienda</label><input className="input" value={branding.titulo || ''} onChange={(e) => setBranding({ ...branding, titulo: e.target.value })} /></div>
+                  </div>
+                  <div className="field-row">
+                    <div className="field"><label>Color primario</label><input type="color" className="input" value={branding.color_primario} onChange={(e) => setBranding({ ...branding, color_primario: e.target.value })} /></div>
+                    <div className="field"><label>Color secundario</label><input type="color" className="input" value={branding.color_secundario} onChange={(e) => setBranding({ ...branding, color_secundario: e.target.value })} /></div>
+                    <div className="field"><label>Acento</label><input type="color" className="input" value={branding.color_acento} onChange={(e) => setBranding({ ...branding, color_acento: e.target.value })} /></div>
+                    <div className="field"><label>Fondo</label><input type="color" className="input" value={branding.color_fondo} onChange={(e) => setBranding({ ...branding, color_fondo: e.target.value })} /></div>
+                  </div>
+                  <div className="field-row">
+                    <div className="field"><label>URL del logo</label><input className="input" value={branding.logo_url || ''} onChange={(e) => setBranding({ ...branding, logo_url: e.target.value })} placeholder="https://…" /></div>
+                    <div className="field"><label>URL del QR de pago</label><input className="input" value={branding.qr_url || ''} onChange={(e) => setBranding({ ...branding, qr_url: e.target.value })} placeholder="https://…" /></div>
+                  </div>
+                  <button className="btn btn-outline" disabled={busy || !branding.slug} onClick={async () => {
+                    try {
+                      await api.put('/configuracion/sucursal-branding', branding);
+                      toast('Tienda virtual personalizada y aislada');
+                    } catch (error) { toast(error.message, 'error'); }
+                  }}>Guardar tienda</button>
                 </div>
 
                 <div className="form-stack">

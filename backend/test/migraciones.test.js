@@ -36,6 +36,23 @@ test('la migración v21 asigna PIN 1234 a sucursales existentes', () => {
   assert.equal(db.sucursales[1].pin, '7777');
 });
 
+test('la migración v22 crea tienda y colores por empresa', () => {
+  const db = {
+    version: 21,
+    sucursales: [
+      { id: 1, nombre: 'Store DADINIs', empresa: 'DADINI' },
+      { id: 2, nombre: 'COMERCIAL INPASA', empresa: 'Comercial INPASA' },
+      { id: 3, nombre: 'Victoria', empresa: 'Comercial Victoria' },
+    ],
+  };
+  migrar(db);
+  assert.equal(db.sucursales[1].slug, 'inpasa');
+  assert.equal(db.sucursales[2].slug, 'victoria');
+  assert.equal(db.sucursales[1].tienda.color_secundario, '#d32f2f');
+  assert.equal(db.sucursales[2].tienda.color_primario, '#6f4e37');
+  assert.equal(db.sucursales[0].tienda.color_acento, '#ff6500');
+});
+
 test('una base de versión posterior no se degrada', () => {
   const db = { version: VERSION_ACTUAL + 5, pedidos: [{ id: 1 }] };
   assert.equal(migrar(db), false);

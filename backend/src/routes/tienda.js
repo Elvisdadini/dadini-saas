@@ -10,8 +10,12 @@ const { subirFoto } = require('../fotos');
 
 const router = express.Router();
 
-function sucursalDe(req) {
+function sucursalDe(req, slug = null) {
   const db = load();
+  if (slug) {
+    return (db.sucursales || []).find((s) => s.activa !== false
+      && String(s.slug || '').toLowerCase() === String(slug).toLowerCase()) || null;
+  }
   const id = Number(req.body?.sucursal_id || req.query.sucursal_id || 1);
   return (db.sucursales || []).find((s) => Number(s.id) === id) || { id: 1 };
 }
@@ -25,37 +29,64 @@ function zonaPorUbicacion(db, punto) {
   return null;
 }
 
-router.get('/productos', (req, res) => {
-  const db = load();
-  const sucursal = sucursalDe(req);
+function datosDeTienda(db, sucursal) {
   const productos = (db.productos || [])
     .filter((p) => p.activo !== false && Number(p.sucursal_id || 1) === Number(sucursal.id))
     .map(({ costo, ...p }) => ({ ...p }));
   const hoy = horario.fechaBolivia();
   const promociones = (db.promociones || [])
+    .filter((p) => Number(p.sucursal_id || 1) === Number(sucursal.id))
     .filter((p) => p.activo !== false && p.mostrar_tienda === true
       && (!p.fecha_inicio || String(p.fecha_inicio).slice(0, 10) <= hoy)
       && (!p.fecha_fin || String(p.fecha_fin).slice(0, 10) >= hoy))
     .map(({ imagenes, ...p }) => ({ ...p, imagenes: imagenes || [] }));
-  const descuentos = (db.configuracion?.descuentos_globales || []).filter((d) => d.activo !== false);
+  const descuentos = (Array.isArray(sucursal.descuentos) ? sucursal.descuentos : (db.configuracion?.descuentos_globales || []))
+    .filter((d) => d.activo !== false);
   const empresa = db.configuracion?.empresa || {};
   const fiscal = db.configuracion?.fiscal || {};
-  const qrs = (db.qrs_pago || []).filter((q) => q.activo !== false).map(({ QR, qr, ...q }) => ({ ...q, imagen: QR || qr || q.url || q.imagen_url || null }));
-  res.json({
-    sucursal: { id: sucursal.id, nombre: sucursal.nombre || 'DADINI' },
+  const marca = sucursal.tienda || {};
+  const qrs = (db.qrs_pago || [])
+    .filter((q) => q.activo !== false && (Number(q.sucursal_id || 1) === Number(sucursal.id) || !q.sucursal_id))
+    .map(({ QR, qr, ...q }) => ({ ...q, imagen: QR || qr || q.url || q.imagen_url || null }));
+  return {
+    sucursal: {
+      id: sucursal.id, slug: sucursal.slug || `empresa-${sucursal.id}`,
+      nombre: sucursal.nombre || 'DADINI', empresa: sucursal.empresa || '',
+    },
+    marca: {
+      titulo: marca.titulo || sucursal.nombre || 'Tienda virtual',
+      color_primario: marca.color_primario || '#061c33',
+      color_secundario: marca.color_secundario || '#0d3b66',
+      color_acento: marca.color_acento || '#ff6500',
+      color_fondo: marca.color_fondo || '#f4f7fb',
+      logo_url: marca.logo_url || null,
+      qr_url: marca.qr_url || null,
+    },
     horario: horario.estadoVentas(),
     tienda_activa: db.configuracion?.horarios?.tienda_virtual !== false,
     productos, promociones, descuentos, qrs,
     datos_pago: {
-      empresa: empresa.nombre || 'DADINI', nit: fiscal.nit || empresa.nit || '',
+      empresa: sucursal.empresa || empresa.nombre || 'DADINI', nit: fiscal.nit || empresa.nit || '',
       banco: empresa.banco || '', cuenta: empresa.cuenta || '', ci: empresa.ci || '',
     },
-  });
+  };
+}
+
+router.get('/productos', (req, res) => {
+  const db = load();
+  res.json(datosDeTienda(db, sucursalDe(req) || { id: 1 }));
+});
+
+router.get('/slug/:slug', (req, res) => {
+  const db = load();
+  const sucursal = sucursalDe(req, req.params.slug);
+  if (!sucursal) return res.status(404).json({ error: 'Tienda no encontrada.' });
+  res.json(datosDeTienda(db, sucursal));
 });
 
 router.post('/cliente', (req, res) => {
   const db = load();
-  const sucursal = sucursalDe(req);
+  const sucursal = sucursalDe(req, req.body?.slug || req.query?.slug) || { id: 1 };
   const telefono = String(req.body?.telefono || '').replace(/\D/g, '');
   if (telefono.length < 7) return res.status(400).json({ error: 'Ingresa un número de celular válido.' });
   const cliente = (db.clientes || []).find((c) => Number(c.sucursal_id || 1) === Number(sucursal.id)
@@ -73,7 +104,7 @@ router.post('/cliente', (req, res) => {
 
 router.post('/registrar-cliente', (req, res) => {
   const db = load();
-  const sucursal = sucursalDe(req);
+  const sucursal = sucursalDe(req, req.body?.slug || req.query?.slug) || { id: 1 };
   const telefono = String(req.body?.telefono || '').replace(/\D/g, '');
   if (telefono.length < 7) return res.status(400).json({ error: 'Ingresa un número de celular válido.' });
   if (!String(req.body?.nombre || '').trim()) return res.status(400).json({ error: 'Ingresa tu nombre.' });
@@ -111,7 +142,7 @@ router.post('/registrar-cliente', (req, res) => {
 
 router.post('/pedido', async (req, res) => {
   const db = load();
-  const sucursal = sucursalDe(req);
+  const sucursal = sucursalDe(req, req.body?.slug || req.query?.slug) || { id: 1 };
   const cfg = db.configuracion?.horarios || {};
   if (cfg.tienda_virtual === false) return res.status(403).json({ error: 'La tienda virtual está desactivada.', codigo: 'TIENDA_CERRADA' });
   const telefono = String(req.body?.telefono || '').replace(/\D/g, '');

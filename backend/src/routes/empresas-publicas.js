@@ -14,6 +14,14 @@ router.get('/', (req, res) => {
     .map((s) => ({
       id: s.id, nombre: s.nombre || s.empresa || 'DADINI',
       empresa: s.empresa || '', codigo: s.codigo || '', ciudad: s.ciudad || '',
+      slug: s.slug || `empresa-${s.id}`,
+      logo_url: s.tienda?.logo_url || null,
+      colores: {
+        primario: s.tienda?.color_primario || '#061c33',
+        secundario: s.tienda?.color_secundario || '#0d3b66',
+        acento: s.tienda?.color_acento || '#ff6500',
+        fondo: s.tienda?.color_fondo || '#f4f7fb',
+      },
       modulos: s.modulos || [],
     }));
   res.json({ empresas: sucursales });

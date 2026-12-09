@@ -158,6 +158,48 @@ router.get('/sucursal-pin', (req, res) => {
   return res.json({ sucursal_id: destino, pin: sucursal?.pin || '1234' });
 });
 
+router.get('/sucursal-branding', (req, res) => {
+  const db = load();
+  const destino = req.user.rol === 'dueno' && req.query.sucursal_id
+    ? Number(req.query.sucursal_id) : Number(req.user.sucursal_id || 1);
+  const sucursal = (db.sucursales || []).find((s) => Number(s.id) === destino);
+  return res.json({ sucursal_id: destino, slug: sucursal?.slug || '', tienda: sucursal?.tienda || null });
+});
+
+// Branding de la tienda virtual por sucursal (colores, logo y QR aislados).
+router.put('/sucursal-branding', (req, res) => {
+  const db = load();
+  const destino = req.user.rol === 'dueno' && req.body?.sucursal_id
+    ? Number(req.body.sucursal_id) : Number(req.user.sucursal_id || 1);
+  const sucursal = (db.sucursales || []).find((s) => Number(s.id) === destino);
+  if (!sucursal) return res.status(404).json({ error: 'Sucursal no encontrada.' });
+  const body = req.body || {};
+  const color = (valor, defecto) => (/^#[0-9a-f]{6}$/i.test(valor || '') ? valor : defecto);
+  const actual = sucursal.tienda || {};
+  if (body.slug) {
+    const slug = String(body.slug).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    if (!slug) return res.status(400).json({ error: 'La URL de la tienda no es válida.' });
+    if ((db.sucursales || []).some((s) => Number(s.id) !== destino && String(s.slug || '').toLowerCase() === slug)) {
+      return res.status(400).json({ error: 'Esa URL de tienda ya está en uso.' });
+    }
+    sucursal.slug = slug;
+  }
+  sucursal.tienda = {
+    ...actual,
+    color_primario: color(body.color_primario, actual.color_primario || '#061c33'),
+    color_secundario: color(body.color_secundario, actual.color_secundario || '#0d3b66'),
+    color_acento: color(body.color_acento, actual.color_acento || '#ff6500'),
+    color_fondo: color(body.color_fondo, actual.color_fondo || '#f4f7fb'),
+    logo_url: body.logo_url !== undefined ? String(body.logo_url || '').slice(0, 500) || null : actual.logo_url || null,
+    qr_url: body.qr_url !== undefined ? String(body.qr_url || '').slice(0, 500) || null : actual.qr_url || null,
+    titulo: body.titulo !== undefined ? String(body.titulo || '').slice(0, 120) : actual.titulo || sucursal.nombre,
+  };
+  audit(db, req, 'Tienda virtual personalizada', 'Sucursales', sucursal.nombre);
+  save();
+  return res.json({ ok: true, slug: sucursal.slug, tienda: sucursal.tienda });
+});
+
 // PIN de acceso corporativo: el dueño edita cualquier empresa y un admin solo
 // el de su propia sucursal.
 router.put('/sucursal-pin', (req, res) => {

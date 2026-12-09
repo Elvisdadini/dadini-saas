@@ -10,7 +10,7 @@ import { Badge, EmptyState, Modal, PageHeader, SkeletonRows, useToast } from '..
 
 const VACIO_CLIENTE = { nombre: '', razon_social: '', nit: '', ci: '', email: '', direccion: '' };
 
-export default function Tienda() {
+export default function Tienda({ slug = null }) {
   const toast = useToast();
   const navigate = useNavigate();
   const [empresas, setEmpresas] = useState([]);
@@ -36,11 +36,11 @@ export default function Tienda() {
   const cargar = useCallback(async () => {
     setCargando(true);
     try {
-      const r = await api.get('/tienda/productos');
+      const r = await api.get(slug ? `/tienda/slug/${encodeURIComponent(slug)}` : '/tienda/productos');
       setTienda(r);
       if (r.tienda_virtual === false) toast('La tienda virtual está desactivada temporalmente.', 'error');
     } catch (error) { toast(error.message, 'error'); } finally { setCargando(false); }
-  }, [toast]);
+  }, [toast, slug]);
 
   useEffect(() => { cargar(); }, [cargar]);
 
@@ -76,7 +76,7 @@ export default function Tienda() {
   const buscarCliente = async () => {
     setBuscando(true);
     try {
-      const r = await api.post('/tienda/cliente', { telefono });
+      const r = await api.post('/tienda/cliente', { telefono, slug });
       if (r.encontrado) {
         setCliente(r.cliente);
         setRegistro((x) => ({ ...x, nombre: r.cliente.nombre, direccion: r.cliente.direccion || '' }));
@@ -94,7 +94,7 @@ export default function Tienda() {
     if (!registro.nombre.trim() || !registro.direccion.trim()) return toast('Nombre y dirección son obligatorios.', 'error');
     setBuscando(true);
     try {
-      const r = await api.post('/tienda/registrar-cliente', { ...registro, telefono });
+      const r = await api.post('/tienda/registrar-cliente', { ...registro, telefono, slug });
       setCliente(r.cliente);
       setEntrega((e) => ({ ...e, direccion: registro.direccion }));
       setPaso(2);
@@ -146,7 +146,7 @@ export default function Tienda() {
     setEnviando(true);
     try {
       const r = await api.post('/tienda/pedido', {
-        telefono, nombre: cliente?.nombre || registro.nombre,
+        slug, telefono, nombre: cliente?.nombre || registro.nombre,
         razon_social: registro.razon_social, nit: registro.nit, ci: registro.ci,
         factura_nombre: registro.razon_social || registro.nombre || cliente?.nombre,
         factura_nit: registro.nit || registro.ci || '',
@@ -181,12 +181,22 @@ export default function Tienda() {
   const qrActivo = (tienda?.qrs || []).find((q) => Number(q.id) === Number(qrId)) || (tienda?.qrs || [])[0];
 
   return (
-    <div className="movil-app" style={{ minHeight: '100vh', paddingBottom: 30 }}>
-      <div style={{ padding: '18px 16px', background: '#061c33', color: '#fff' }}>
-        <strong style={{ fontSize: 22 }}>DADINI · Tienda virtual</strong>
-        <p style={{ margin: '4px 0 0', color: '#9fc6e8', fontSize: 12 }}>Pedidos online, entrega el próximo día laboral.</p>
+    <div className="movil-app tienda-virtual" style={{
+      minHeight: '100vh', paddingBottom: 30,
+      '--tienda-primario': tienda?.marca?.color_primario || '#061c33',
+      '--tienda-secundario': tienda?.marca?.color_secundario || '#0d3b66',
+      '--tienda-acento': tienda?.marca?.color_acento || '#ff6500',
+      '--tienda-fondo': tienda?.marca?.color_fondo || '#f4f7fb',
+      background: tienda?.marca?.color_fondo || 'var(--bg)',
+    }}>
+      <div style={{ padding: '18px 16px', background: `linear-gradient(135deg, ${tienda?.marca?.color_primario || '#061c33'}, ${tienda?.marca?.color_secundario || '#0d3b66'})`, color: '#fff', display: 'flex', alignItems: 'center', gap: 12 }}>
+        {tienda?.marca?.logo_url && <img src={tienda.marca.logo_url} alt="Logo" style={{ width: 46, height: 46, objectFit: 'contain', background: '#fff', borderRadius: 8, padding: 4 }} />}
+        <div>
+          <strong style={{ fontSize: 22 }}>{tienda?.marca?.titulo || 'DADINI · Tienda virtual'}</strong>
+          <p style={{ margin: '4px 0 0', color: '#cfe3f5', fontSize: 12 }}>Pedidos online, entrega el próximo día laboral.</p>
+        </div>
       </div>
-      <PageHeader eyebrow="Tienda virtual" title="Pide desde donde estés"
+      <PageHeader eyebrow={tienda?.sucursal?.empresa || 'Tienda virtual'} title="Pide desde donde estés"
         subtitle="Identifícate, elige productos y programa tu entrega." />
 
       <div className="movil-main" style={{ padding: '0 16px' }}>
@@ -319,7 +329,9 @@ export default function Tienda() {
               <label className="check"><input type="radio" name="pago" checked={pagoMetodo === 'transferencia'} onChange={() => setPagoMetodo('transferencia')} /> Transferencia bancaria</label>
               {pagoMetodo === 'qr' && (
                 <div className="preview-box">
-                  {qrActivo?.imagen ? <img src={qrActivo.imagen} alt="QR de pago" style={{ maxWidth: 180 }} /> : <QrCode size={48} />}
+                  {(tienda?.marca?.qr_url || qrActivo?.imagen)
+  ? <img src={tienda?.marca?.qr_url || qrActivo.imagen} alt="QR de pago" style={{ maxWidth: 180 }} />
+  : <QrCode size={48} />}
                   <p><strong>Total a pagar: Bs {total.toFixed(2)}</strong></p>
                   <select className="select" value={qrId} onChange={(e) => setQrId(e.target.value)}>
                     <option value="">QR principal</option>
@@ -354,7 +366,7 @@ export default function Tienda() {
                 <>
                   <div className="divider" />
                   <strong className="small">{pagoMetodo === 'qr' ? 'Escanea el QR y paga' : 'Transfiere a la cuenta mostrada'}</strong>
-                  {pagoMetodo === 'qr' && qrActivo?.imagen && <img src={qrActivo.imagen} alt="QR" style={{ maxWidth: 180 }} />}
+                  {pagoMetodo === 'qr' && (tienda?.marca?.qr_url || qrActivo?.imagen) && <img src={tienda.marca.qr_url || qrActivo.imagen} alt="QR" style={{ maxWidth: 180 }} />}
                   <p><strong>Monto:</strong> Bs {Number(pedido.pedido.total).toFixed(2)} · <strong>Referencia:</strong> {pedido.pedido.codigo}</p>
                   <div className="field"><label>Adjuntar comprobante de pago</label><input type="file" accept="image/*" className="input" onChange={enviarComprobantePago} disabled={enviando || estadoPago?.pago_estado === 'validado'} /></div>
                   <Badge tone={estadoPago?.pago_estado === 'validado' ? 'green' : estadoPago?.pago_estado === 'en_revision' ? 'amber' : 'gray'}>
@@ -382,13 +394,19 @@ export default function Tienda() {
         <p className="small muted">Cada empresa opera con datos aislados. Ingresa con el PIN que te entregó tu administrador para acceder al panel corporativo.</p>
         <div className="grid grid-3" style={{ gap: 12 }}>
           {empresas.map((e) => (
-            <div className="card card-pad" key={e.id}>
-              <strong>{e.nombre}</strong>
+            <div className="card card-pad" key={e.id} style={{ borderTop: `4px solid ${e.colores?.primario || '#061c33'}` }}>
+              <div className="inline" style={{ gap: 8 }}>
+                {e.logo_url && <img src={e.logo_url} alt="Logo" style={{ width: 34, height: 34, objectFit: 'contain' }} />}
+                <strong>{e.nombre}</strong>
+              </div>
               <p className="small muted">{e.empresa} {e.ciudad ? `· ${e.ciudad}` : ''}</p>
               <p className="small muted">{(e.modulos || []).join(' · ') || 'Operación general'}</p>
-              <button className="btn btn-outline btn-sm" onClick={() => { setPinEmpresa(e); setPin(''); setPinError(''); }}>
-                Acceso corporativo
-              </button>
+              <div className="inline" style={{ gap: 6, flexWrap: 'wrap' }}>
+                <a className="btn btn-primary btn-sm" href={`/${e.slug}`}>Ver tienda</a>
+                <button className="btn btn-outline btn-sm" onClick={() => { setPinEmpresa(e); setPin(''); setPinError(''); }}>
+                  Acceso corporativo
+                </button>
+              </div>
             </div>
           ))}
           {!empresas.length && <p className="small muted">No hay empresas activas publicadas.</p>}

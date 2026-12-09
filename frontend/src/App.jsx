@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from 'react';
-import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
+import { Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { useAuth, puede } from './auth';
 import { useToast } from './ui';
@@ -68,6 +68,11 @@ function Splash() {
   );
 }
 
+function TiendaPorSlug() {
+  const { slug } = useParams();
+  return <Tienda slug={slug} />;
+}
+
 function RequireAuth() {
   const { user, loading } = useAuth();
   const location = useLocation();
@@ -96,6 +101,7 @@ export default function App() {
         <Route index element={<Tienda />} />
         <Route path="/tienda" element={<Navigate to="/" replace />} />
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/:slug" element={<TiendaPorSlug />} />
         <Route element={<RequireAuth />}>
           <Route element={<Shell><Outlet /></Shell>}>
             <Route index element={<Navigate to="/dashboard" replace />} />
@@ -145,7 +151,7 @@ export default function App() {
             <Route path="administracion/sucursales" element={<Guard module="sucursales"><Sucursales /></Guard>} />
             <Route path="administracion/personalizacion" element={<Guard module="administracion"><Personalizacion /></Guard>} />
             <Route path="administracion/permisos" element={<Guard module="administracion"><Permisos /></Guard>} />
-            <Route path="*" element={<Navigate to="/" replace />} />
+            <Route path="*" element={<Navigate to="/dashboard" replace />} />
           </Route>
         </Route>
       </Routes>

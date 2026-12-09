@@ -2,11 +2,49 @@
 // db.init() reemplazara TODA la base por el seed (pérdida de datos operativos).
 // Ahora cada versión aplica solo cambios aditivos y conserva pedidos/clientes.
 
-const VERSION_ACTUAL = 21;
+const VERSION_ACTUAL = 22;
 
 const MIGRACIONES = {
   // v20: campos introducidos por el_control de módulos contratados y la cola
   // de sincronización. No borra ni reescribe registros existentes.
+  // v22: tienda virtual por empresa con URL propia y branding aislado.
+  22: (db) => {
+    let cambio = false;
+    const usados = new Set((db.sucursales || []).map((s) => String(s.slug || '').toLowerCase()).filter(Boolean));
+    (db.sucursales || []).forEach((s) => {
+      if (!s.slug) {
+        const nombre = String(s.empresa || s.nombre || 'tienda').toLowerCase()
+          .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+          .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+        const nombreCompleto = `${s.empresa || ''} ${s.nombre || ''}`.toLowerCase();
+        const fijos = { inpasa: 'inpasa', victoria: 'victoria', dadini: 'dadinis' };
+        const slugFijo = Object.entries(fijos).find(([clave]) => nombreCompleto.includes(clave))?.[1];
+        let base = slugFijo || nombre || `empresa-${s.id}`;
+        let slug = base;
+        let i = 2;
+        while (usados.has(slug)) { slug = `${base}-${i}`; i += 1; }
+        usados.add(slug);
+        s.slug = slug;
+        cambio = true;
+      }
+      if (!s.tienda) {
+        const nombre = String(s.empresa || s.nombre || '').toLowerCase();
+        const paletas = {
+          inpasa: { primario: '#0b3d91', secundario: '#d32f2f', acento: '#ff6500', fondo: '#ffffff' },
+          victoria: { primario: '#6f4e37', secundario: '#ff8c00', acento: '#6b7280', fondo: '#f8f5f0' },
+        };
+        const p = Object.entries(paletas).find(([clave]) => nombre.includes(clave))?.[1]
+          || { primario: '#061c33', secundario: '#0d3b66', acento: '#ff6500', fondo: '#f4f7fb' };
+        s.tienda = {
+          color_primario: p.primario, color_secundario: p.secundario,
+          color_acento: p.acento, color_fondo: p.fondo,
+          logo_url: null, qr_url: null, titulo: s.nombre || s.empresa || 'Tienda virtual',
+        };
+        cambio = true;
+      }
+    });
+    return cambio;
+  },
   // v21: PIN de acceso corporativo para las sucursales ya creadas.
   21: (db) => {
     let cambio = false;

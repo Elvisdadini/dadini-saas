@@ -1,5 +1,5 @@
 {
-  "version": 21,
+  "version": 22,
   "generado_en": "2026-11-24T00:31:33.038Z",
   "usuarios": [
     {
@@ -2108,7 +2108,17 @@
       "activa": true,
       "created_at": "2026-12-08T17:18:50.080Z",
       "sucursal_id": 1,
-      "pin": "1234"
+      "pin": "1234",
+      "slug": "casa-matriz",
+      "tienda": {
+        "color_primario": "#061c33",
+        "color_secundario": "#0d3b66",
+        "color_acento": "#ff6500",
+        "color_fondo": "#f4f7fb",
+        "logo_url": null,
+        "qr_url": null,
+        "titulo": "Casa Matriz"
+      }
     }
   ],
   "auditoria_cadena": {

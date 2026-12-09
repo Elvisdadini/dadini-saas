@@ -10,7 +10,7 @@ import { hoyLocal } from '../fechas';
 import { Badge, Confirm, Modal, Money, Num, PageHeader, SkeletonRows, StatCard, useToast } from '../ui';
 
 const VACIA = {
-  codigo: '', nombre: '', direccion: '', empresa: '', razon_social: '', padre_id: '', activa: true, pin: '1234',
+  codigo: '', nombre: '', direccion: '', empresa: '', razon_social: '', padre_id: '', activa: true, pin: '1234', slug: '', titulo_tienda: '', color_primario: '#061c33', color_secundario: '#0d3b66', color_acento: '#ff6500', color_fondo: '#f4f7fb', logo_url: '', qr_url: '',
   modulos: ['operacion'],
   limites: { vendedores: 1, distribucion: 1, almacen: 1, contador: 1, cobranzas: 1, administradores: 1, usuarios: 10 },
   vigencia: { desde: '', hasta: '' },
@@ -31,6 +31,10 @@ const ETIQUETAS_IMPORTABLES = {
 function formDe(s) {
   return {
     codigo: s.codigo || '', nombre: s.nombre || '', direccion: s.direccion || '', pin: s.pin || '1234',
+    slug: s.slug || '', titulo_tienda: s.tienda?.titulo || '',
+    color_primario: s.tienda?.color_primario || '#061c33', color_secundario: s.tienda?.color_secundario || '#0d3b66',
+    color_acento: s.tienda?.color_acento || '#ff6500', color_fondo: s.tienda?.color_fondo || '#f4f7fb',
+    logo_url: s.tienda?.logo_url || '', qr_url: s.tienda?.qr_url || '',
     empresa: s.empresa || '', razon_social: s.razon_social || s.empresa || '',
     padre_id: s.padre_id || '', activa: s.activa !== false,
     modulos: Array.isArray(s.modulos) ? s.modulos : [],
@@ -254,6 +258,22 @@ export default function Sucursales() {
           <div className="field-row">
             <div className="field"><label>Código</label><input className="input" value={form.codigo} onChange={(e) => setForm({ ...form, codigo: e.target.value })} placeholder="Ej. EMP-002" /></div>
             <div className="field"><label>PIN de acceso corporativo</label><input className="input" inputMode="numeric" maxLength={8} value={form.pin || ''} onChange={(e) => setForm({ ...form, pin: e.target.value })} placeholder="1234" /></div>
+            <div className="divider" />
+            <strong className="small">Tienda virtual propia</strong>
+            <div className="field-row">
+              <div className="field"><label>URL de la tienda</label><input className="input" value={form.slug || ''} onChange={(e) => setForm({ ...form, slug: e.target.value })} placeholder="Ej. inpasa" /></div>
+              <div className="field"><label>Título</label><input className="input" value={form.titulo_tienda || ''} onChange={(e) => setForm({ ...form, titulo_tienda: e.target.value })} placeholder="Ej. Tienda INPASA" /></div>
+            </div>
+            <div className="field-row">
+              <div className="field"><label>Color primario</label><input type="color" className="input" value={form.color_primario || '#061c33'} onChange={(e) => setForm({ ...form, color_primario: e.target.value })} /></div>
+              <div className="field"><label>Color secundario</label><input type="color" className="input" value={form.color_secundario || '#0d3b66'} onChange={(e) => setForm({ ...form, color_secundario: e.target.value })} /></div>
+              <div className="field"><label>Color de acento</label><input type="color" className="input" value={form.color_acento || '#ff6500'} onChange={(e) => setForm({ ...form, color_acento: e.target.value })} /></div>
+              <div className="field"><label>Color de fondo</label><input type="color" className="input" value={form.color_fondo || '#f4f7fb'} onChange={(e) => setForm({ ...form, color_fondo: e.target.value })} /></div>
+            </div>
+            <div className="field-row">
+              <div className="field"><label>URL del logo</label><input className="input" value={form.logo_url || ''} onChange={(e) => setForm({ ...form, logo_url: e.target.value })} placeholder="https://…" /></div>
+              <div className="field"><label>URL del QR de pago</label><input className="input" value={form.qr_url || ''} onChange={(e) => setForm({ ...form, qr_url: e.target.value })} placeholder="https://…" /></div>
+            </div>
             <div className="field"><label>Nombre comercial</label><input className="input" value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} placeholder="Ej. Distribuidora MECI" /></div>
           </div>
           <div className="field-row">

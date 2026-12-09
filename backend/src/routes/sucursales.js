@@ -138,6 +138,11 @@ router.post('/alta-empresa', requirePermiso('sucursales.crear'), (req, res) => {
   };
   real.empresas.push(empresa);
   const cfg = configuracionDelCuerpo({ ...body, id: idSucursal, limites: body.limites || empresas.limitesPorDefecto }, db);
+  const slugTienda = String(body.slug || nombre).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `empresa-${idSucursal}`;
+  if ((real.sucursales || []).some((s) => String(s.slug || '').toLowerCase() === slugTienda)) {
+    return res.status(400).json({ error: 'Ese nombre de tienda (URL) ya está en uso.' });
+  }
   const sucursal = {
     id: idSucursal,
     codigo: String(body.codigo || '').trim().toUpperCase() || `EMP-${String(idSucursal).padStart(3, '0')}`,
@@ -146,6 +151,16 @@ router.post('/alta-empresa', requirePermiso('sucursales.crear'), (req, res) => {
     padre_id: body.padre_id ? Number(body.padre_id) : null,
     administrador_id: null,
     pin: /^\d{4,8}$/.test(String(body.pin || '')) ? String(body.pin) : '1234',
+    slug: slugTienda,
+    tienda: {
+      color_primario: /^#[0-9a-f]{6}$/i.test(body.color_primario || '') ? body.color_primario : '#061c33',
+      color_secundario: /^#[0-9a-f]{6}$/i.test(body.color_secundario || '') ? body.color_secundario : '#0d3b66',
+      color_acento: /^#[0-9a-f]{6}$/i.test(body.color_acento || '') ? body.color_acento : '#ff6500',
+      color_fondo: /^#[0-9a-f]{6}$/i.test(body.color_fondo || '') ? body.color_fondo : '#f4f7fb',
+      logo_url: String(body.logo_url || '').slice(0, 500) || null,
+      qr_url: String(body.qr_url || '').slice(0, 500) || null,
+      titulo: String(body.titulo_tienda || nombre).slice(0, 120),
+    },
     ...cfg,
     created_at: new Date().toISOString(),
   };
@@ -223,6 +238,18 @@ router.post('/', requirePermiso('sucursales.crear'), (req, res) => {
     empresa: String(req.body?.empresa || '').trim() || db.configuracion?.empresa?.nombre || 'DADINI',
     padre_id: req.body?.padre_id ? Number(req.body.padre_id) : null,
     administrador_id: req.body?.administrador_id ? Number(req.body.administrador_id) : null,
+    pin: /^\d{4,8}$/.test(String(req.body?.pin || '')) ? String(req.body.pin) : '1234',
+    slug: String(req.body?.slug || nombre).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `suc-${sucursal.id}`,
+    tienda: {
+      titulo: String(req.body?.titulo_tienda || nombre).slice(0, 120),
+      color_primario: /^#[0-9a-f]{6}$/i.test(req.body?.color_primario || '') ? req.body.color_primario : '#061c33',
+      color_secundario: /^#[0-9a-f]{6}$/i.test(req.body?.color_secundario || '') ? req.body.color_secundario : '#0d3b66',
+      color_acento: /^#[0-9a-f]{6}$/i.test(req.body?.color_acento || '') ? req.body.color_acento : '#ff6500',
+      color_fondo: /^#[0-9a-f]{6}$/i.test(req.body?.color_fondo || '') ? req.body.color_fondo : '#f4f7fb',
+      logo_url: String(req.body?.logo_url || '').slice(0, 500) || null,
+      qr_url: String(req.body?.qr_url || '').slice(0, 500) || null,
+    },
     ...configuracionDelCuerpo(req.body, db),
     created_at: new Date().toISOString(),
   };
@@ -242,6 +269,29 @@ router.put('/:id', requirePermiso('sucursales.editar'), (req, res) => {
     if (req.body?.[campo] !== undefined) sucursal[campo] = campo === 'activa' ? req.body[campo] === true || req.body[campo] === 'true' : String(req.body[campo]).trim();
   });
   if (req.body?.padre_id !== undefined) sucursal.padre_id = req.body.padre_id ? Number(req.body.padre_id) : null;
+  if (/^\d{4,8}$/.test(String(req.body?.pin || ''))) sucursal.pin = String(req.body.pin);
+  if (req.body?.slug !== undefined) {
+    const slug = String(req.body.slug).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    if (slug && (real.sucursales || []).some((s) => Number(s.id) !== sucursal.id && String(s.slug || '') === slug)) {
+      return res.status(400).json({ error: 'Esa URL de tienda ya está en uso.' });
+    }
+    if (slug) sucursal.slug = slug;
+  }
+  const color = (valor, defecto) => (/^#[0-9a-f]{6}$/i.test(valor || '') ? valor : defecto);
+  if (['titulo_tienda', 'color_primario', 'color_secundario', 'color_acento', 'color_fondo', 'logo_url', 'qr_url'].some((c) => req.body?.[c] !== undefined)) {
+    const anterior = sucursal.tienda || {};
+    sucursal.tienda = {
+      ...anterior,
+      titulo: req.body.titulo_tienda !== undefined ? String(req.body.titulo_tienda).slice(0, 120) : anterior.titulo || sucursal.nombre,
+      color_primario: color(req.body.color_primario, anterior.color_primario || '#061c33'),
+      color_secundario: color(req.body.color_secundario, anterior.color_secundario || '#0d3b66'),
+      color_acento: color(req.body.color_acento, anterior.color_acento || '#ff6500'),
+      color_fondo: color(req.body.color_fondo, anterior.color_fondo || '#f4f7fb'),
+      logo_url: req.body.logo_url !== undefined ? String(req.body.logo_url).slice(0, 500) || null : anterior.logo_url || null,
+      qr_url: req.body.qr_url !== undefined ? String(req.body.qr_url).slice(0, 500) || null : anterior.qr_url || null,
+    };
+  }
   Object.assign(sucursal, configuracionDelCuerpo({ ...req.body, id: sucursal.id }, db));
   audit(db, req, 'Sucursal actualizada', 'Sucursales', sucursal.nombre);
   save();
