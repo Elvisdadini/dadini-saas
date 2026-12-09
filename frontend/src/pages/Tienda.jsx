@@ -402,10 +402,12 @@ export default function Tienda({ slug = null }) {
       </div>
 
       <section style={{ padding: '36px 16px 60px', background: 'var(--bg)' }}>
-        <h2 style={{ marginTop: 0 }}>Empresas DADINI</h2>
-        <p className="small muted">Cada empresa opera con datos aislados. Ingresa con el PIN que te entregó tu administrador para acceder al panel corporativo.</p>
+        <h2 style={{ marginTop: 0 }}>{slug ? 'Acceso corporativo' : 'Empresas DADINI'}</h2>
+        <p className="small muted">{slug
+          ? 'Esta tienda pertenece a una sola empresa. Ingresa con su PIN para abrir el panel corporativo.'
+          : 'Cada empresa opera con datos aislados. Elige tu empresa e ingresa con el PIN que te entregó tu administrador.'}</p>
         <div className="grid grid-3" style={{ gap: 12 }}>
-          {empresas.map((e) => (
+          {(slug ? empresas.filter((e) => e.slug === slug) : empresas).map((e) => (
             <div className="card card-pad" key={e.id} style={{ borderTop: `4px solid ${e.colores?.primario || '#061c33'}` }}>
               <div className="inline" style={{ gap: 8 }}>
                 {e.logo_url && <img src={e.logo_url} alt="Logo" style={{ width: 34, height: 34, objectFit: 'contain' }} />}
@@ -421,7 +423,7 @@ export default function Tienda({ slug = null }) {
               </div>
             </div>
           ))}
-          {!empresas.length && <p className="small muted">No hay empresas activas publicadas.</p>}
+          {!(slug ? empresas.filter((e) => e.slug === slug) : empresas).length && <p className="small muted">{slug ? 'No hay acceso corporativo para esta tienda.' : 'No hay empresas activas publicadas.'}</p>}
         </div>
       </section>
 
