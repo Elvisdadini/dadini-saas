@@ -31,14 +31,20 @@ function zonaPorUbicacion(db, punto) {
 }
 
 function detallePromocion(promo, db) {
-  const nombreProducto = (id) => (db.productos || []).find((p) => Number(p.id) === Number(id))?.nombre || 'producto';
+  const productoDe = (id) => (db.productos || []).find((p) => Number(p.id) === Number(id));
+  const nombreProducto = (id) => productoDe(id)?.nombre || 'producto';
+  const unidadDe = (id) => {
+    const unidad = String(productoDe(id)?.unidad || productoDe(id)?.presentacion || 'unidad').toLowerCase();
+    return unidad === 'caja' ? 'cajas' : unidad === 'paquete' ? 'paquetes' : unidad === 'unidad' ? 'unidades' : `${unidad}s`;
+  };
   const reglas = Array.isArray(promo.reglas) ? promo.reglas : [];
   if (promo.tipo === 'bonificacion') {
     const b = promo.bonificacion || {};
     const base = Number(b.requiere_cantidad || 0);
     const regla = reglas.find((r) => Number(r.min || 0) > 0);
     const minimo = regla ? Number(regla.min) : base;
-    return `Por la compra de ${minimo} unidades de ${nombreProducto(promo.productos_ids?.[0] || b.producto_id)}, ${Number(b.cantidad || 0)} unidades de bonificación de ${nombreProducto(b.producto_id)}.`;
+    const origenId = promo.productos_ids?.[0] || b.producto_id;
+    return `Por la compra de ${minimo} ${unidadDe(origenId)} de ${nombreProducto(origenId)}, ${Number(b.cantidad || 0)} ${unidadDe(b.producto_id)} de bonificación de ${nombreProducto(b.producto_id)}.`;
   }
   if (promo.tipo === 'volumen') {
     return reglas.map((r) => `Por compras desde Bs ${Number(r.min || 0).toFixed(2)}: ${Number(r.descuento_porcentaje || 0)}% de descuento${Number(r.descuento_fijo || 0) ? ` o Bs ${Number(r.descuento_fijo).toFixed(2)} fijos` : ''}.`).join(' ');
