@@ -77,7 +77,9 @@ const MIGRACIONES = {
 function migrar(db) {
   if (!db || typeof db !== 'object') return false;
   const actual = Number(db.version) || 0;
-  if (actual === VERSION_ACTUAL) return false;
+  // Idempotente: aunque la versión ya esté al día, completamos los campos
+  // nuevos que pudieron quedar vacíos en bases migradas anteriormente.
+  if (actual === VERSION_ACTUAL) return MIGRACIONES[VERSION_ACTUAL]?.(db) || false;
   if (actual > VERSION_ACTUAL) return false; // base de una versión posterior: no degradar
   let cambio = false;
   for (let destino = actual + 1; destino <= VERSION_ACTUAL; destino += 1) {
