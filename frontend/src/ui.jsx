@@ -245,6 +245,7 @@ export function Avatar({ name = '', size = 36, tone = 'navy' }) {
 const RUTAS_POR_TARJETA = [
   [/arqueo|facturado|impuesto|libro|contabilidad/i, '/contabilidad'],
   [/caja/i, '/caja'],
+  [/cobrado recientemente|pago reciente|comprobante/i, '/cobranzas'],
   [/cobranza|por cobrar|vencid|mora|saldo pendiente/i, '/cobranzas'],
   [/pedido|venta|ticket|factura emitida/i, '/ventas'],
   [/cliente/i, '/clientes'],
@@ -262,9 +263,12 @@ const RUTAS_POR_TARJETA = [
   [/proveedor/i, '/compras/proveedores'],
   [/sueldo|boleta|nómina|nomina/i, '/compras/nomina'],
   [/utilidad|rentabilidad|margen/i, '/reportes/rentabilidad'],
-  [/objetivo|meta/i, '/ventas/objetivos'],
+  [/avance mensual|objetivo|meta/i, '/ventas/objetivos'],
   [/catálogo|catalogo/i, '/catalogo'],
   [/camión|camion/i, '/mi-camion'],
+  [/mi reporte|mi avance/i, '/mi-reporte'],
+  [/crm|cliente 360|scoring/i, '/crm'],
+  [/panel general|dashboard|resumen operativo/i, '/dashboard'],
   [/reporte/i, '/reportes'],
   [/auditor|permiso|usuario|administr/i, '/administracion'],
   [/sucursal|empresa/i, '/administracion/sucursales'],
@@ -273,7 +277,7 @@ const RUTAS_POR_TARJETA = [
 
 export function rutaDeTarjeta(label = '') {
   const encontrado = RUTAS_POR_TARJETA.find(([expresion]) => expresion.test(String(label)));
-  return encontrado ? encontrado[1] : '/';
+  return encontrado ? encontrado[1] : '/dashboard';
 }
 
 function moduloDeRuta(ruta = '') {

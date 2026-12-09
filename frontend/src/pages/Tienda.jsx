@@ -25,6 +25,7 @@ export default function Tienda({ slug = null }) {
   const [registro, setRegistro] = useState(VACIO_CLIENTE);
   const [cliente, setCliente] = useState(null);
   const [carrito, setCarrito] = useState({});
+  const [presentaciones, setPresentaciones] = useState({});
   const [entrega, setEntrega] = useState({ direccion: '', latitud: '', longitud: '', cambiar_ubicacion: false });
   const [pagoMetodo, setPagoMetodo] = useState('contra_entrega');
   const [qrId, setQrId] = useState('');
@@ -115,7 +116,10 @@ export default function Tienda({ slug = null }) {
   };
 
   const cambiar = (id, delta) => setCarrito((c) => {
-    const actual = (c[id] || 0) + delta;
+    const producto = (tienda?.productos || []).find((p) => p.id === id);
+    const factor = Math.max(1, factorDe(producto || {}, presentacionDe(producto || {})));
+    const maximo = Math.floor((producto?.stock_total || 0) / factor);
+    const actual = Math.min(maximo, (c[id] || 0) + delta);
     const siguiente = { ...c };
     if (actual <= 0) delete siguiente[id];
     else siguiente[id] = actual;
@@ -123,6 +127,10 @@ export default function Tienda({ slug = null }) {
   });
 
   const imagenDe = (p) => p?.imagen_url || p?.imagenes?.[0] || null;
+  const factorDe = (p, presentacion) => presentacion === 'caja' ? Number(p?.unidades_por_caja || 1)
+    : presentacion === 'paquete' ? Number(p?.unidades_por_paquete || 1) : 1;
+  const precioDe = (p, presentacion) => Number(p?.precio || 0) * Math.max(1, factorDe(p, presentacion));
+  const presentacionDe = (p) => presentaciones[p.id] || (p.vender_por || ['unidad'])[0] || 'unidad';
   const agregarPromocion = (promo) => {
     const ids = (promo.productos_ids || []).map(Number).filter(Boolean);
     const destino = ids.length ? ids : (tienda?.productos || []).map((p) => p.id);
@@ -137,7 +145,8 @@ export default function Tienda({ slug = null }) {
 
   const items = Object.entries(carrito).map(([id, cantidad]) => {
     const p = (tienda?.productos || []).find((x) => x.id === Number(id));
-    return p ? { producto_id: p.id, cantidad, nombre: p.nombre, precio: p.precio } : null;
+    const presentacion = presentacionDe(p || {});
+    return p ? { producto_id: p.id, cantidad, nombre: p.nombre, presentacion, precio: precioDe(p, presentacion) } : null;
   }).filter(Boolean);
   const total = items.reduce((s, i) => s + i.precio * i.cantidad, 0);
 
@@ -151,7 +160,7 @@ export default function Tienda({ slug = null }) {
         factura_nombre: registro.razon_social || registro.nombre || cliente?.nombre,
         factura_nit: registro.nit || registro.ci || '',
         factura_tipo: registro.nit || registro.ci ? 'factura' : 'nota_entrega',
-        items: items.map(({ producto_id, cantidad }) => ({ producto_id, cantidad })),
+        items: items.map(({ producto_id, cantidad, presentacion }) => ({ producto_id, cantidad, presentacion })),
         direccion: entrega.direccion, latitud: entrega.latitud, longitud: entrega.longitud,
         cambiar_ubicacion: entrega.cambiar_ubicacion,
         pago_metodo: pagoMetodo, qr_id: qrId ? Number(qrId) : null,
@@ -200,9 +209,9 @@ export default function Tienda({ slug = null }) {
         subtitle="Identifícate, elige productos y programa tu entrega." />
 
       <div className="movil-main" style={{ padding: '0 16px' }}>
-        {paso === 1 && (
+        {paso === 2 && (
           <div className="panel mb-16">
-            <div className="panel-head"><div><h3>1 · Identifícate</h3><p>Con tu celular encontramos tus datos y tu ubicación registrada.</p></div><Smartphone size={18} /></div>
+            <div className="panel-head"><div><h3>2 · Identifícate</h3><p>Con tu celular encontramos tus datos y tu ubicación registrada.</p></div><Smartphone size={18} /></div>
             <div className="panel-body form-stack">
               <div className="inline">
                 <input className="input" inputMode="tel" placeholder="Ej. 77954683" value={telefono} onChange={(e) => setTelefono(e.target.value)} />
@@ -229,7 +238,7 @@ export default function Tienda({ slug = null }) {
           </div>
         )}
 
-        {paso === 2 && (
+        {paso === 1 && (
           <>
             {(tienda?.promociones || []).length > 0 && (
               <div className="panel mb-16">
@@ -258,7 +267,7 @@ export default function Tienda({ slug = null }) {
               </div>
             )}
             <div className="panel mb-16">
-              <div className="panel-head"><div><h3>2 · Productos</h3><p>Toca + para agregar al carrito.</p></div><ShoppingBag size={18} /></div>
+              <div className="panel-head"><div><h3>1 · Productos y promociones</h3><p>Elige la presentación y toca la imagen para agregar.</p></div><ShoppingBag size={18} /></div>
               <div className="panel-body">
                 {cargando ? <SkeletonRows rows={4} /> : !(tienda?.productos || []).length ? <EmptyState title="Sin productos" message="La tienda aún no tiene productos publicados." /> : (
                   <div className="pos-products">
@@ -271,7 +280,10 @@ export default function Tienda({ slug = null }) {
                           {carrito[p.id] > 0 && <span className="movil-card-badge">{carrito[p.id]}</span>}
                         </button>
                         <strong>{p.nombre}</strong>
-                        <span className="small muted">Bs {Number(p.precio || 0).toFixed(2)}</span>
+                        <select className="select input-sm" value={presentacionDe(p)} onChange={(e) => setPresentaciones((x) => ({ ...x, [p.id]: e.target.value }))} onClick={(e) => e.stopPropagation()}>
+                          {(p.vender_por || ['unidad']).map((pres) => <option key={pres} value={pres}>{pres}</option>)}
+                        </select>
+                        <span className="small muted">Bs {precioDe(p, presentacionDe(p)).toFixed(2)} · stock {Math.floor((p.stock_total || 0) / factorDe(p, presentacionDe(p)))} {presentacionDe(p)}</span>
                         <div className="inline">
                           <button className="icon-btn" onClick={() => cambiar(p.id, -1)} aria-label="Quitar uno"><Minus size={13} /></button>
                           <strong>{carrito[p.id] || 0}</strong>
@@ -308,15 +320,15 @@ export default function Tienda({ slug = null }) {
                 })}
               </div>
             </div>
-            <button className="btn btn-primary btn-block mb-16" disabled={!items.length} onClick={() => setPaso(3)}>
-              Continuar al carrito · {items.length} producto(s) · Bs {total.toFixed(2)}
+            <button className="btn btn-primary btn-block mb-16" disabled={!items.length} onClick={() => setPaso(2)}>
+              Continuar con mis datos · {items.length} producto(s) · Bs {total.toFixed(2)}
             </button>
           </>
         )}
 
-        {paso === 3 && (
+        {paso === 2 && (
           <div className="panel mb-16">
-            <div className="panel-head"><div><h3>3 · Entrega y pago</h3><p>{tienda?.horario?.proximo_dia_laboral ? `Entrega prevista: ${tienda.horario.proximo_dia_laboral}` : 'Programaremos el siguiente día laboral.'}</p></div><MapPin size={18} /></div>
+            <div className="panel-head"><div><h3>Entrega y forma de pago</h3><p>{tienda?.horario?.proximo_dia_laboral ? `Entrega prevista: ${tienda.horario.proximo_dia_laboral}` : 'Programaremos el siguiente día laboral.'}</p></div><MapPin size={18} /></div>
             <div className="panel-body form-stack">
               <div className="field"><label>Dirección de entrega</label><input className="input" value={entrega.direccion} onChange={(e) => setEntrega({ ...entrega, direccion: e.target.value, cambiar_ubicacion: true })} /></div>
               <label className="check"><input type="checkbox" checked={entrega.cambiar_ubicacion} onChange={(e) => setEntrega({ ...entrega, cambiar_ubicacion: e.target.checked })} /> Usar otra ubicación</label>
@@ -351,7 +363,7 @@ export default function Tienda({ slug = null }) {
               <button className="btn btn-primary btn-block" onClick={confirmarPedido} disabled={enviando}>
                 {enviando ? 'Enviando pedido…' : `Confirmar pedido · Bs ${total.toFixed(2)}`}
               </button>
-              <button className="btn btn-ghost btn-block" onClick={() => setPaso(2)}>Volver a productos</button>
+              <button className="btn btn-ghost btn-block" onClick={() => setPaso(1)}>Volver a productos</button>
             </div>
           </div>
         )}

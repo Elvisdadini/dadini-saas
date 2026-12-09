@@ -7,6 +7,7 @@ const horario = require('../horario');
 const { puntoDentroPoligono, esCoordenaValida } = require('../geo');
 const { audit } = require('../utils');
 const { subirFoto } = require('../fotos');
+const { buildIndices } = require('../indexes');
 
 const router = express.Router();
 
@@ -30,9 +31,16 @@ function zonaPorUbicacion(db, punto) {
 }
 
 function datosDeTienda(db, sucursal) {
+  const indices = buildIndices(db);
   const productos = (db.productos || [])
     .filter((p) => p.activo !== false && Number(p.sucursal_id || 1) === Number(sucursal.id))
-    .map(({ costo, ...p }) => ({ ...p }));
+    .map(({ costo, ...p }) => ({
+      ...p,
+      stock_total: indices.stockPorProducto.get(Number(p.id)) || 0,
+      presentacion: p.presentacion || p.unidad || 'unidad',
+      vender_por: Array.isArray(p.vender_por) && p.vender_por.length ? p.vender_por : ['unidad'],
+    }))
+    .filter((p) => p.stock_total > 0);
   const hoy = horario.fechaBolivia();
   const promociones = (db.promociones || [])
     .filter((p) => Number(p.sucursal_id || 1) === Number(sucursal.id))
@@ -62,7 +70,7 @@ function datosDeTienda(db, sucursal) {
       logo_url: marca.logo_url || null,
       qr_url: marca.qr_url || null,
     },
-    horario: horario.estadoVentas(),
+    horario: horario.estadoVentas(sucursal.id),
     tienda_activa: db.configuracion?.horarios?.tienda_virtual !== false,
     productos, promociones, descuentos, qrs,
     datos_pago: {
@@ -146,8 +154,26 @@ router.post('/pedido', async (req, res) => {
   const cfg = db.configuracion?.horarios || {};
   if (cfg.tienda_virtual === false) return res.status(403).json({ error: 'La tienda virtual está desactivada.', codigo: 'TIENDA_CERRADA' });
   const telefono = String(req.body?.telefono || '').replace(/\D/g, '');
-  const items = Array.isArray(req.body?.items) ? req.body.items.map((i) => ({ producto_id: Number(i.producto_id), cantidad: Math.max(1, Math.round(Number(i.cantidad) || 0)) })).filter((i) => i.producto_id && i.cantidad) : [];
+  const items = Array.isArray(req.body?.items) ? req.body.items.map((i) => ({
+    producto_id: Number(i.producto_id), cantidad: Math.max(1, Math.round(Number(i.cantidad) || 0)),
+    presentacion: ['unidad', 'caja', 'paquete'].includes(i.presentacion) ? i.presentacion : 'unidad',
+  })).filter((i) => i.producto_id && i.cantidad) : [];
   if (telefono.length < 7 || !items.length) return res.status(400).json({ error: 'Falta el celular o los productos del pedido.' });
+  const indices = buildIndices(db);
+  const porProducto = new Map((db.productos || []).map((p) => [Number(p.id), p]));
+  for (const item of items) {
+    const producto = porProducto.get(item.producto_id);
+    if (!producto || producto.activo === false) return res.status(400).json({ error: 'Uno de los productos ya no está disponible.' });
+    const permitidas = Array.isArray(producto.vender_por) && producto.vender_por.length ? producto.vender_por : ['unidad'];
+    if (!permitidas.includes(item.presentacion)) return res.status(400).json({ error: `${producto.nombre} no se vende por ${item.presentacion}.` });
+    const factor = item.presentacion === 'caja' ? Number(producto.unidades_por_caja || 1)
+      : item.presentacion === 'paquete' ? Number(producto.unidades_por_paquete || 1) : 1;
+    const unidades = item.cantidad * Math.max(1, factor);
+    const stock = indices.stockPorProducto.get(item.producto_id) || 0;
+    if (unidades > stock) {
+      return res.status(400).json({ error: `Stock insuficiente de ${producto.nombre}: hay ${stock} unidades y el pedido requiere ${unidades}.` });
+    }
+  }
 
   let cliente = (db.clientes || []).find((c) => Number(c.sucursal_id || 1) === Number(sucursal.id)
     && String(c.whatsapp || c.telefono || '').replace(/\D/g, '') === telefono);
@@ -184,13 +210,19 @@ router.post('/pedido', async (req, res) => {
   items.forEach((item) => {
     const producto = (db.productos || []).find((p) => p.id === item.producto_id && p.activo !== false);
     if (!producto) return;
-    const precio = Number(producto.precio || 0);
-    lineas.push({ producto_id: producto.id, nombre: producto.nombre, cantidad: item.cantidad, precio, subtotal: round2(precio * item.cantidad) });
+    const factor = item.presentacion === 'caja' ? Number(producto.unidades_por_caja || 1)
+      : item.presentacion === 'paquete' ? Number(producto.unidades_por_paquete || 1) : 1;
+    const precio = Number(producto.precio || 0) * Math.max(1, factor);
+    lineas.push({
+      producto_id: producto.id, nombre: producto.nombre, cantidad: item.cantidad,
+      presentacion: item.presentacion, unidades: item.cantidad * factor,
+      precio, subtotal: round2(precio * item.cantidad),
+    });
     total = round2(total + precio * item.cantidad);
   });
   if (!lineas.length) return res.status(400).json({ error: 'Ningún producto está disponible.' });
 
-  const entrega = horario.proximoDiaLaboral(horario.fechaBolivia());
+  const entrega = horario.proximoDiaLaboral(horario.fechaBolivia(), sucursal.id);
   const pagoMetodo = ['contra_entrega', 'qr', 'transferencia'].includes(req.body?.pago_metodo)
     ? req.body.pago_metodo : 'contra_entrega';
   const pedido = {
@@ -213,6 +245,20 @@ router.post('/pedido', async (req, res) => {
     fecha_entrega_programada: entrega, origen: 'tienda_virtual', sucursal_id: sucursal.id,
     created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
   };
+  // Descuenta el stock real del almacén de la empresa, como una venta normal.
+  const almacen = (db.almacenes || []).find((a) => Number(a.sucursal_id || 1) === Number(sucursal.id) && a.activo !== false) || (db.almacenes || [])[0];
+  if (almacen) {
+    const kardex = require('../kardex');
+    lineas.forEach((l) => {
+      try {
+        kardex.consumir(db, {
+          producto_id: l.producto_id, almacen_id: almacen.id, cantidad: l.unidades,
+          motivo: 'Venta tienda virtual', referencia: pedido.codigo, usuario_id: null,
+          fecha: new Date().toISOString(), almacen_nombre: almacen.nombre,
+        });
+      } catch (error) { /* el stock ya fue validado antes */ }
+    });
+  }
   db.pedidos.push(pedido);
   audit(db, { user: { id: null, nombre: cliente.nombre, rol: 'cliente', sucursal_id: sucursal.id } },
     'Pedido desde tienda virtual', 'Ventas', `${pedido.codigo} · ${cliente.nombre}`);

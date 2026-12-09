@@ -204,10 +204,10 @@ export default function Cobranzas() {
       />
 
       <div className="stat-grid" style={{ gridTemplateColumns: 'repeat(4, minmax(0,1fr))' }}>
-        <StatCard label="Total por cobrar" value={<Money value={resumen.total} />} icon={Wallet} tone="orange" hint={`${resumen.facturas || 0} facturas · ${resumen.responsable === 'cobrador' ? 'solo mora' : resumen.responsable === 'vendedor' ? 'tus créditos al día' : 'cartera total'} · interés Bs ${(resumen.interes || 0).toFixed(2)}`} />
-        <StatCard label="Monto vencido" value={<Money value={resumen.vencido} />} icon={AlertTriangle} tone="red" hint={`${resumen.vencidas || 0} facturas vencidas`} />
-        <StatCard label="Clientes con deuda" value={resumen.clientes || 0} icon={Users} tone="purple" hint="En seguimiento" />
-        <StatCard label="Cobrado recientemente" value={<Money value={(data?.pagos || []).slice(0, 10).reduce((s, p) => s + p.monto, 0)} />} icon={HandCoins} tone="green" hint="Últimos movimientos" />
+        <StatCard label="Total por cobrar" value={<Money value={resumen.total} />} icon={Wallet} tone="orange" hint={`${resumen.facturas || 0} facturas · ${resumen.responsable === 'cobrador' ? 'solo mora' : resumen.responsable === 'vendedor' ? 'tus créditos al día' : 'cartera total'} · interés Bs ${(resumen.interes || 0).toFixed(2)}`} onClick={() => { setTab('facturas'); setSoloVencidas(false); setSearch(''); }} />
+        <StatCard label="Monto vencido" value={<Money value={resumen.vencido} />} icon={AlertTriangle} tone="red" hint={`${resumen.vencidas || 0} facturas vencidas · ver detalle`} onClick={() => { setTab('facturas'); setSoloVencidas(true); setSearch(''); }} />
+        <StatCard label="Clientes con deuda" value={resumen.clientes || 0} icon={Users} tone="purple" hint="Ver por cliente" onClick={() => setTab('clientes')} />
+        <StatCard label="Cobrado recientemente" value={<Money value={(data?.pagos || []).slice(0, 10).reduce((s, p) => s + p.monto, 0)} />} icon={HandCoins} tone="green" hint="Últimos movimientos" onClick={() => setTab('pagos')} />
       </div>
 
       <div className="panel mb-16">

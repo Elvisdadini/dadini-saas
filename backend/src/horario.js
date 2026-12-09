@@ -27,8 +27,12 @@ function configuracionVentas() {
   return { cfg, db };
 }
 
-function configuracionHorarios() {
+function configuracionHorarios(sucursalId = null) {
   const { db } = configuracionVentas();
+  if (sucursalId) {
+    const sucursal = (db.sucursales || []).find((s) => Number(s.id) === Number(sucursalId));
+    if (sucursal?.horarios && typeof sucursal.horarios === 'object') return sucursal.horarios;
+  }
   if (!db.configuracion.horarios) {
     db.configuracion.horarios = {
       dias_laborables: [1, 2, 3, 4, 5, 6],
@@ -43,15 +47,15 @@ function diaSemanaBolivia(fecha) {
   return new Date(`${String(fecha).slice(0, 10)}T12:00:00-04:00`).getDay();
 }
 
-function horarioDelMes(fecha) {
-  const cfg = configuracionHorarios();
+function horarioDelMes(fecha, sucursalId = null) {
+  const cfg = configuracionHorarios(sucursalId);
   const mes = String(fecha).slice(0, 7);
   return { ...cfg, ...(cfg.meses?.[mes] || {}) };
 }
 
-function proximoDiaLaboral(fecha = fechaBolivia()) {
+function proximoDiaLaboral(fecha = fechaBolivia(), sucursalId = null) {
   let dia = new Date(`${String(fecha).slice(0, 10)}T12:00:00-04:00`);
-  const permitidos = new Set(horarioDelMes(fecha).dias_laborables || [1, 2, 3, 4, 5, 6]);
+  const permitidos = new Set(horarioDelMes(fecha, sucursalId).dias_laborables || [1, 2, 3, 4, 5, 6]);
   for (let i = 0; i < 15; i += 1) {
     dia = new Date(dia.getTime() + 86400000);
     if (permitidos.has(dia.getDay())) return dia.toISOString().slice(0, 10);
@@ -59,9 +63,9 @@ function proximoDiaLaboral(fecha = fechaBolivia()) {
   return null;
 }
 
-function estadoVentas() {
+function estadoVentas(sucursalId = null) {
   const { cfg } = configuracionVentas();
-  const horarios = horarioDelMes(fechaBolivia());
+  const horarios = horarioDelMes(fechaBolivia(), sucursalId);
   const fecha = fechaBolivia();
   const hora = horaBolivia();
   const cerrado = cfg.fecha_cierre === fecha;
@@ -71,11 +75,11 @@ function estadoVentas() {
     fecha, hora, hora_limite: horarios.hora_cierre || cfg.hora_cierre_ventas,
     apertura: horarios.hora_apertura, cerrado, dia_habil: diaHabil, en_horario: enHorario,
     permitido: !cerrado && diaHabil && enHorario,
-    proximo_dia_laboral: proximoDiaLaboral(fecha),
+    proximo_dia_laboral: proximoDiaLaboral(fecha, sucursalId),
     motivo: cerrado
       ? `El día ${fecha} ya fue cerrado por almacén. Los pedidos se preparan para el día siguiente.`
       : !diaHabil
-        ? `Hoy no es día laboral. Puedes registrar pedidos en la tienda virtual para el ${proximoDiaLaboral(fecha)}.`
+        ? `Hoy no es día laboral. Puedes registrar pedidos en la tienda virtual para el ${proximoDiaLaboral(fecha, sucursalId)}.`
         : `Fuera del horario de atención (${horarios.hora_apertura}–${horarios.hora_cierre}). La tienda virtual sigue abierta.`,
   };
 }
@@ -84,7 +88,7 @@ const VENDEDORES = ['ventas', 'preventista', 'vendedor_camion'];
 
 function requireHorarioVentas(req, res, next) {
   if (!VENDEDORES.includes(req.user?.rol)) return next();
-  const estado = estadoVentas();
+  const estado = estadoVentas(req.user?.sucursal_id || null);
   if (estado.permitido) return next();
   return res.status(403).json({ error: estado.motivo, horario: estado });
 }

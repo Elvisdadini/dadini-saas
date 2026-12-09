@@ -181,7 +181,7 @@ export default function BIRol() {
         actions={<>
           <select className="select" value={periodo} onChange={(e) => setPeriodo(e.target.value)}>{PERIODOS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</select>
           <button className="btn btn-outline" title="Recalcula los indicadores de tu tablero" onClick={cargar}><RefreshCcw size={14} /> Actualizar</button>
-          <button className="btn btn-primary" onClick={() => navigate('/')}><BarChart3 size={14} /> Panel general</button>
+          <button className="btn btn-primary" onClick={() => navigate('/dashboard')}><BarChart3 size={14} /> Panel general</button>
         </>}
       />
       <div className="stat-grid mb-16" style={{ gridTemplateColumns: 'repeat(4, minmax(0,1fr))' }}>

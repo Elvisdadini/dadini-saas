@@ -158,6 +158,38 @@ router.get('/sucursal-pin', (req, res) => {
   return res.json({ sucursal_id: destino, pin: sucursal?.pin || '1234' });
 });
 
+router.get('/sucursal-horarios', (req, res) => {
+  const db = load();
+  const destino = req.user.rol === 'dueno' && req.query.sucursal_id
+    ? Number(req.query.sucursal_id) : Number(req.user.sucursal_id || 1);
+  const sucursal = (db.sucursales || []).find((s) => Number(s.id) === destino);
+  return res.json({ sucursal_id: destino, horarios: require('../horario').configuracionHorarios(destino) });
+});
+
+router.put('/sucursal-horarios', (req, res) => {
+  const db = load();
+  const destino = req.user.rol === 'dueno' && req.body?.sucursal_id
+    ? Number(req.body.sucursal_id) : Number(req.user.sucursal_id || 1);
+  const sucursal = (db.sucursales || []).find((s) => Number(s.id) === destino);
+  if (!sucursal) return res.status(404).json({ error: 'Sucursal no encontrada.' });
+  const actual = require('../horario').configuracionHorarios(destino);
+  const dias = Array.isArray(req.body?.dias_laborables)
+    ? req.body.dias_laborables.map(Number).filter((d) => d >= 0 && d <= 6) : actual.dias_laborables;
+  const hora = (valor, defecto) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(valor || '') ? valor : defecto);
+  sucursal.horarios = {
+    ...actual,
+    dias_laborables: dias,
+    hora_apertura: hora(req.body?.hora_apertura, actual.hora_apertura),
+    hora_cierre: hora(req.body?.hora_cierre, actual.hora_cierre),
+    tienda_virtual: req.body?.tienda_virtual !== false,
+    app_activa: req.body?.app_activa !== false,
+    meses: req.body?.meses && typeof req.body.meses === 'object' ? req.body.meses : actual.meses || {},
+  };
+  audit(db, req, 'Horarios de atención actualizados', 'Sucursales', sucursal.nombre);
+  save();
+  return res.json({ ok: true, horarios: sucursal.horarios });
+});
+
 router.get('/sucursal-branding', (req, res) => {
   const db = load();
   const destino = req.user.rol === 'dueno' && req.query.sucursal_id

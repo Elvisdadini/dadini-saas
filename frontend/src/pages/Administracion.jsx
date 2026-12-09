@@ -33,6 +33,7 @@ export default function Administracion() {
   const [empresa, setEmpresa] = useState(null);
   const [pin, setPin] = useState('1234');
   const [branding, setBranding] = useState({ slug: '', titulo: '', color_primario: '#061c33', color_secundario: '#0d3b66', color_acento: '#ff6500', color_fondo: '#f4f7fb', logo_url: '', qr_url: '' });
+  const [horariosEmpresa, setHorariosEmpresa] = useState({ dias_laborables: [1, 2, 3, 4, 5, 6], hora_apertura: '08:00', hora_cierre: '18:00', tienda_virtual: true, app_activa: true });
   const [credito, setCredito] = useState({ aplicar_interes: true, tasa_interes_mensual: 3, dias_gracia: 0, sancion_fija: 0, porcentaje_sancion: 0 });
   const [auditoria, setAuditoria] = useState([]);
   const [acciones, setAcciones] = useState([]);
@@ -74,6 +75,8 @@ export default function Administracion() {
       setCredito(data.credito || data.configuracion.credito || credito);
       const pinData = await api.get('/configuracion/sucursal-pin');
       setPin(pinData.pin || '1234');
+      const hor = await api.get('/configuracion/sucursal-horarios');
+      setHorariosEmpresa(hor.horarios || horariosEmpresa);
       const marca = await api.get('/configuracion/sucursal-branding');
       setBranding({
         slug: marca.slug || '', titulo: marca.tienda?.titulo || '',
@@ -361,6 +364,28 @@ export default function Administracion() {
                     <input className="input" type="time" value={config?.ventas?.hora_cierre_ventas || '17:00'} onChange={(e) => setConfig({ ...config, ventas: { ...(config?.ventas || {}), hora_cierre_ventas: e.target.value } })} />
                     <span className="hint">Después de esta hora los vendedores no pueden crear, ajustar ni anular pedidos. Almacén cierra el día para preparar rutas y carga del día siguiente.</span>
                   </div>
+                  <div className="divider" />
+                  <h3><Clock size={14} /> Horarios de atención de esta empresa</h3>
+                  <div className="field"><label>Días laborables</label><div className="inline" style={{ gap: 8, flexWrap: 'wrap' }}>
+                    {['D', 'L', 'M', 'X', 'J', 'V', 'S'].map((dia, i) => (
+                      <label className="check" key={dia}><input type="checkbox" checked={(horariosEmpresa.dias_laborables || []).includes(i)} onChange={(e) => setHorariosEmpresa({
+                        ...horariosEmpresa,
+                        dias_laborables: e.target.checked
+                          ? [...new Set([...(horariosEmpresa.dias_laborables || []), i])].sort()
+                          : (horariosEmpresa.dias_laborables || []).filter((x) => x !== i),
+                      })} /> {dia}</label>
+                    ))}
+                  </div></div>
+                  <div className="field-row">
+                    <div className="field"><label>Apertura</label><input type="time" className="input" value={horariosEmpresa.hora_apertura || '08:00'} onChange={(e) => setHorariosEmpresa({ ...horariosEmpresa, hora_apertura: e.target.value })} /></div>
+                    <div className="field"><label>Cierre</label><input type="time" className="input" value={horariosEmpresa.hora_cierre || '18:00'} onChange={(e) => setHorariosEmpresa({ ...horariosEmpresa, hora_cierre: e.target.value })} /></div>
+                  </div>
+                  <label className="check"><input type="checkbox" checked={horariosEmpresa.tienda_virtual !== false} onChange={(e) => setHorariosEmpresa({ ...horariosEmpresa, tienda_virtual: e.target.checked })} /> Tienda virtual activa</label>
+                  <label className="check"><input type="checkbox" checked={horariosEmpresa.app_activa !== false} onChange={(e) => setHorariosEmpresa({ ...horariosEmpresa, app_activa: e.target.checked })} /> App móvil activa</label>
+                  <button className="btn btn-outline" disabled={busy} onClick={async () => {
+                    try { await api.put('/configuracion/sucursal-horarios', horariosEmpresa); toast('Horarios de tu empresa guardados'); }
+                    catch (error) { toast(error.message, 'error'); }
+                  }}>Guardar horarios</button>
                   <div className="divider" />
                   <h3><Clock size={14} /> Sanciones e intereses por mora</h3>
                   <label className="check"><input type="checkbox" checked={!!credito.aplicar_interes} onChange={(e) => setCredito({ ...credito, aplicar_interes: e.target.checked })} /> Aplicar interés automático a facturas vencidas</label>

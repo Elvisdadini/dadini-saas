@@ -651,6 +651,30 @@ router.patch('/:id/asignar-distribuidor', allow('admin', 'dueno', 'supervisor', 
   pedido.repartidor_asignado_id = repartidor.id;
   const cliente = db.clientes.find((c) => c.id === pedido.cliente_id);
   if (cliente && !cliente.vendedor_id) cliente.distribuidor_id = repartidor.id;
+  // Aviso al cliente con quién se entregará su pedido de tienda virtual.
+  if (pedido.origen === 'tienda_virtual' && cliente) {
+    const links = require('../whatsapp-links');
+    const telefonoCliente = String(pedido.whatsapp_cliente || cliente.whatsapp || cliente.telefono || '');
+    const distribuidorUsuario = (db.usuarios || []).find((u) => u.activo && Number(u.repartidor_id) === Number(repartidor.id));
+    const vehiculoId = distribuidorUsuario?.vehiculo_id || repartidor.vehiculo_id || null;
+    const vehiculo = (db.vehiculos || []).find((v) => Number(v.id) === Number(vehiculoId));
+    const mensaje = [
+      `Hola ${cliente.nombre}, tu pedido ${pedido.codigo} está alistándose para ser entregado.`,
+      `Entrega prevista: ${pedido.fecha_entrega_programada || 'por confirmar'}.`,
+      `Quien te lo entregará: ${distribuidorUsuario?.nombre || repartidor.nombre}.`,
+      `Celular: ${String(distribuidorUsuario?.whatsapp || distribuidorUsuario?.telefono || repartidor.telefono || '').trim() || '—'}.`,
+      vehiculo ? `Vehículo: ${vehiculo.placa || 'sin placa'} · ${vehiculo.marca || ''} ${vehiculo.modelo || ''}.` : '',
+      `Total del pedido: Bs ${Number(pedido.total || 0).toFixed(2)}.`,
+    ].filter(Boolean).join('\n');
+    const url = links.urlDe(telefonoCliente, mensaje);
+    db.mensajes_whatsapp.unshift({
+      id: require('../utils').nextId(db.mensajes_whatsapp), tipo: 'entrega',
+      cliente_id: cliente.id, pedido_id: pedido.id, telefono: require('../whatsapp-links').soloDigitos(telefonoCliente),
+      mensaje, referencia: `Asignación de distribuidor · ${pedido.codigo}`, monto: Number(pedido.total || 0),
+      estado: 'generado', latitud: null, longitud: null, usuario_id: req.user.id,
+      fecha: new Date().toISOString(), created_at: new Date().toISOString(), url,
+    });
+  }
   audit(db, req, 'Distribuidor asignado', 'Ventas', `${pedido.codigo} · ${repartidor.nombre}`);
   save();
   return res.json({ pedido: pedidoResumen(db, pedido, true) });
