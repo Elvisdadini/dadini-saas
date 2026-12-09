@@ -141,6 +141,17 @@ router.put('/:id', requirePermiso('promociones.editar'), allow('admin', 'ventas'
   return res.json({ promocion: resumen(promo) });
 });
 
+router.patch('/:id/tienda', requirePermiso('promociones.editar'), allow('admin', 'ventas', 'almacen'), (req, res) => {
+  const db = load();
+  const promo = db.promociones.find((p) => p.id === Number(req.params.id));
+  if (!promo) return res.status(404).json({ error: 'Promoción no encontrada.' });
+  promo.mostrar_tienda = Boolean(req.body?.mostrar_tienda);
+  promo.updated_at = new Date().toISOString();
+  audit(db, req, 'Promoción en tienda virtual', 'Inventario', `${promo.nombre} · ${promo.mostrar_tienda ? 'visible' : 'oculta'}`);
+  save();
+  return res.json({ promocion: resumen(promo) });
+});
+
 router.patch('/:id/estado', requirePermiso('promociones.editar'), allow('admin', 'ventas', 'almacen'), (req, res) => {
   const db = load();
   const promo = db.promociones.find((p) => p.id === Number(req.params.id));

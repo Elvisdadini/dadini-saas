@@ -251,7 +251,7 @@ export default function Tienda({ slug = null }) {
                           ? <img src={imagenDe(p)} alt={p.nombre} style={{ width: '100%', height: 90, objectFit: 'cover', borderRadius: 8 }} />
                           : <span className="pp-emoji">🏷️</span>}
                         <strong>{p.nombre}</strong>
-                        <span className="small muted">{p.tipo}</span>
+                        <span className="small" style={{ lineHeight: 1.4 }}>{p.detalle || p.descripcion || p.tipo}</span>
                         <Badge tone="orange">Toca para agregar</Badge>
                       </button>
                     ))}

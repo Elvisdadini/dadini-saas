@@ -2,11 +2,19 @@
 // db.init() reemplazara TODA la base por el seed (pérdida de datos operativos).
 // Ahora cada versión aplica solo cambios aditivos y conserva pedidos/clientes.
 
-const VERSION_ACTUAL = 22;
+const VERSION_ACTUAL = 23;
 
 const MIGRACIONES = {
   // v20: campos introducidos por el_control de módulos contratados y la cola
   // de sincronización. No borra ni reescribe registros existentes.
+  // v23: las promociones vigentes pasan a mostrarse en la tienda virtual.
+  23: (db) => {
+    let cambio = false;
+    (db.promociones || []).forEach((p) => {
+      if (p.mostrar_tienda === undefined && p.activa !== false) { p.mostrar_tienda = true; cambio = true; }
+    });
+    return cambio;
+  },
   // v22: tienda virtual por empresa con URL propia y branding aislado.
   22: (db) => {
     let cambio = false;

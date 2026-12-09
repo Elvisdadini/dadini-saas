@@ -172,8 +172,12 @@ export default function Promociones() {
                     <td><Badge tone="purple">{p.tipo_label}</Badge></td>
                     <td className="nowrap"><Fecha value={p.fecha_inicio} short /> → {p.fecha_fin ? <Fecha value={p.fecha_fin} short /> : 'sin fin'}</td>
                     <td className="num">{p.prioridad}</td>
-                    <td><Badge tone={p.activa ? 'green' : 'gray'}>{p.activa ? 'Activa' : 'Inactiva'}</Badge></td>
+                    <td><Badge tone={p.activa ? 'green' : 'gray'}>{p.activa ? 'Activa' : 'Inactiva'}</Badge> {p.mostrar_tienda && <Badge tone="orange">En tienda</Badge>}</td>
                     <td className="actions">
+                      <button className="icon-btn" title={p.mostrar_tienda ? 'Ocultar de la tienda' : 'Mostrar en la tienda'} onClick={async () => {
+                        try { await api.patch(`/promociones/${p.id}/tienda`, { mostrar_tienda: !p.mostrar_tienda }); await cargar(); }
+                        catch (error) { toast(error.message, 'error'); }
+                      }}><BadgePercent size={14} /></button>
                       <button className="icon-btn" title="Editar" onClick={() => abrir(p)}><Pencil size={14} /></button>
                       <button className="btn btn-soft btn-sm" onClick={() => toggle(p)}>{p.activa ? 'Desactivar' : 'Activar'}</button>
                       <button className="icon-btn" title="Eliminar" onClick={() => eliminar(p)}><Trash2 size={14} color="var(--red)" /></button>

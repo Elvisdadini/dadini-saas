@@ -30,6 +30,30 @@ function zonaPorUbicacion(db, punto) {
   return null;
 }
 
+function detallePromocion(promo, db) {
+  const nombreProducto = (id) => (db.productos || []).find((p) => Number(p.id) === Number(id))?.nombre || 'producto';
+  const reglas = Array.isArray(promo.reglas) ? promo.reglas : [];
+  if (promo.tipo === 'bonificacion') {
+    const b = promo.bonificacion || {};
+    const base = Number(b.requiere_cantidad || 0);
+    const regla = reglas.find((r) => Number(r.min || 0) > 0);
+    const minimo = regla ? Number(regla.min) : base;
+    return `Por la compra de ${minimo} unidades de ${nombreProducto(promo.productos_ids?.[0] || b.producto_id)}, ${Number(b.cantidad || 0)} unidades de bonificación de ${nombreProducto(b.producto_id)}.`;
+  }
+  if (promo.tipo === 'volumen') {
+    return reglas.map((r) => `Por compras desde Bs ${Number(r.min || 0).toFixed(2)}: ${Number(r.descuento_porcentaje || 0)}% de descuento${Number(r.descuento_fijo || 0) ? ` o Bs ${Number(r.descuento_fijo).toFixed(2)} fijos` : ''}.`).join(' ');
+  }
+  if (promo.tipo === '2x1') {
+    const d = promo.dos_por_uno || {};
+    return `Paga ${Number(d.paga || 2)} y lleva ${Number(d.paga || 2) + Number(d.gratis || 1)} unidades.`;
+  }
+  if (promo.tipo === 'mixto') {
+    const m = promo.mixto || {};
+    return `Promoción mixta: ${Number(m.descuento_porcentaje || 0)}% de descuento más bonificación según las reglas configuradas.`;
+  }
+  return promo.descripcion || 'Promoción vigente.';
+}
+
 function datosDeTienda(db, sucursal) {
   const indices = buildIndices(db);
   const productos = (db.productos || [])
@@ -47,7 +71,7 @@ function datosDeTienda(db, sucursal) {
     .filter((p) => p.activo !== false && p.mostrar_tienda === true
       && (!p.fecha_inicio || String(p.fecha_inicio).slice(0, 10) <= hoy)
       && (!p.fecha_fin || String(p.fecha_fin).slice(0, 10) >= hoy))
-    .map(({ imagenes, ...p }) => ({ ...p, imagenes: imagenes || [] }));
+    .map(({ imagenes, ...p }) => ({ ...p, imagenes: imagenes || [], detalle: detallePromocion(p, db) }));
   const descuentos = (Array.isArray(sucursal.descuentos) ? sucursal.descuentos : (db.configuracion?.descuentos_globales || []))
     .filter((d) => d.activo !== false);
   const empresa = db.configuracion?.empresa || {};
