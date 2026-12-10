@@ -187,7 +187,7 @@ router.post('/cerrar-preventas', allow('admin', 'dueno', 'almacen', 'supervisor'
   porCliente.forEach((lista, clienteId) => {
     const cliente = (db.clientes || []).find((c) => c.id === Number(clienteId));
     if (!cliente) return;
-    const telefono = String(pedidos[0]?.whatsapp_cliente || cliente.whatsapp || cliente.telefono || '');
+    const telefono = String(lista[0]?.whatsapp_cliente || cliente.whatsapp || cliente.telefono || '');
     if (!telefono) return;
     const detalle = lista.flatMap((p) => (p.items || []).map((i) =>
       `• ${i.nombre || 'Producto'} · ${i.cantidad} ${p.presentacion || i.unidad || 'unidad'}`)).join('\n');
