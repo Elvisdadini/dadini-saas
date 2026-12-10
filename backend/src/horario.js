@@ -99,20 +99,25 @@ function esPedidoDeHoy(pedido) {
 
 // Cierre de preventas por vendedor: si no se entregan IDs se cierra a todos.
 // Los vendedores no incluidos pueden seguir tomando pedidos.
-function cerrarPreventas(db, vendedorIds = null) {
+function cerrarPreventas(db, sucursalId = 1, vendedorIds = null) {
   if (!db.configuracion.ventas) db.configuracion.ventas = {};
   const cfg = db.configuracion.ventas;
-  cfg.cierre_preventas = {
+  if (!cfg.cierre_preventas || typeof cfg.cierre_preventas !== 'object' || cfg.cierre_preventas.fecha) {
+    cfg.cierre_preventas = {};
+  }
+  const propio = {
+    sucursal_id: Number(sucursalId || 1),
     fecha: fechaBolivia(),
     todos: vendedorIds === null,
     vendedor_ids: Array.isArray(vendedorIds) ? vendedorIds.map(Number) : [],
     cerrado_en: new Date().toISOString(),
   };
-  return cfg.cierre_preventas;
+  cfg.cierre_preventas[String(propio.sucursal_id)] = propio;
+  return propio;
 }
 
-function vendedorCerrado(db, vendedorId) {
-  const cierre = db.configuracion?.ventas?.cierre_preventas;
+function vendedorCerrado(db, vendedorId, sucursalId = 1) {
+  const cierre = db.configuracion?.ventas?.cierre_preventas?.[String(sucursalId || 1)];
   if (!cierre || cierre.fecha !== fechaBolivia()) return false;
   return cierre.todos || (cierre.vendedor_ids || []).includes(Number(vendedorId));
 }

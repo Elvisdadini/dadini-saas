@@ -169,8 +169,8 @@ router.post('/cerrar-preventas', allow('admin', 'dueno', 'almacen', 'supervisor'
   const db = load();
   const ids = Array.isArray(req.body?.vendedor_ids) && req.body.vendedor_ids.length
     ? req.body.vendedor_ids.map(Number) : null;
-  const cierre = require('../horario').cerrarPreventas(db, ids);
   const sucursalId = Number(req.user.sucursal_id || 1);
+  const cierre = require('../horario').cerrarPreventas(db, sucursalId, ids);
   const pedidos = (db.pedidos || []).filter((p) => p.estado !== 'cancelado'
     && Number(p.sucursal_id || 1) === sucursalId
     && require('../horario').esPedidoDeHoy(p)

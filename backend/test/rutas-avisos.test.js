@@ -58,6 +58,19 @@ test('el mensaje al cliente lleva el detalle, total y transportista', () => {
   assert.match(texto, /ABC123/);
 });
 
+test('los avisos de ruta ignoran pedidos y vendedores de otra empresa', () => {
+  const { db, ruta } = base();
+  const ajeno = { ...db.pedidos[0], id: 33, codigo: 'VTA-1033', sucursal_id: 2, vendedor_id: 8 };
+  db.pedidos.push(ajeno);
+  db.usuarios.push({ id: 8, nombre: 'Vendedor ajeno', rol: 'ventas', activo: true, sucursal_id: 2, whatsapp: '59170000000' });
+  ruta.sucursal_id = 1;
+  ruta.paradas.push({ pedido_id: 33, orden: 3 });
+  assert.deepEqual(pedidosDeRuta(db, ruta).map((p) => p.codigo), ['VTA-1031']);
+  const { transportista } = datosRuta(db, ruta);
+  const texto = mensajeVendedor(db.usuarios[0], [db.pedidos[0]], ruta, transportista);
+  assert.doesNotMatch(texto, /Vendedor ajeno/);
+});
+
 test('el mensaje al vendedor lista sus pedidos y el distribuidor', () => {
   const { db, ruta, pedido } = base();
   const { transportista } = datosRuta(db, ruta);

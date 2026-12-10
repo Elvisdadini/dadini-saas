@@ -260,7 +260,8 @@ router.post('/pedido', async (req, res) => {
   // repartidor) para que aparezca en la preparación de carga sin pasos extra.
   const almacen = (db.almacenes || []).find((a) => Number(a.sucursal_id || 1) === Number(sucursal.id) && a.activo !== false) || (db.almacenes || [])[0];
   const vendedores = (db.usuarios || [])
-    .filter((u) => u.activo !== false && ['ventas', 'preventista', 'vendedor_camion'].includes(u.rol))
+    .filter((u) => u.activo !== false && ['ventas', 'preventista', 'vendedor_camion'].includes(u.rol)
+      && Number(u.sucursal_id || 1) === Number(sucursal.id))
     .sort((a, b) => a.id - b.id);
   const propio = cliente.vendedor_id ? vendedores.find((u) => u.id === cliente.vendedor_id) : null;
   const vendedorVT = propio || vendedores.find((u) => u.repartidor_id)

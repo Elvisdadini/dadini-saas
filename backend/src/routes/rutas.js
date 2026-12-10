@@ -250,22 +250,27 @@ function puedeAvisarRuta(req, ruta) {
 }
 
 function datosRuta(db, ruta) {
-  const repartidor = db.repartidores.find((r) => r.id === Number(ruta.repartidor_id));
-  const vehiculo = db.vehiculos.find((v) => v.id === Number(ruta.vehiculo_id));
+  const sucursalId = Number(ruta.sucursal_id || 1);
+  const mismoTenant = (fila) => Number(fila?.sucursal_id || 1) === sucursalId;
+  const repartidor = (db.repartidores || []).find((r) => r.id === Number(ruta.repartidor_id) && mismoTenant(r));
+  const vehiculo = (db.vehiculos || []).find((v) => v.id === Number(ruta.vehiculo_id) && mismoTenant(v));
   const transportista = `${repartidor?.nombre || 'el distribuidor'}${repartidor?.whatsapp || repartidor?.telefono ? ` (${repartidor.whatsapp || repartidor.telefono})` : ''} en ${vehiculo ? `${vehiculo.placa} ${vehiculo.marca || ''} ${vehiculo.modelo || ''}`.trim() : 'el vehículo asignado'}`;
   return { repartidor, vehiculo, transportista };
 }
 
 function pedidosDeRuta(db, ruta) {
+  const sucursalId = Number(ruta.sucursal_id || 1);
   return (ruta.paradas || [])
     .slice()
     .sort((a, b) => a.orden - b.orden)
-    .map((parada) => db.pedidos.find((p) => p.id === Number(parada.pedido_id)))
-    .filter((pedido) => pedido && pedido.estado !== 'cancelado');
+    .map((parada) => (db.pedidos || []).find((p) => p.id === Number(parada.pedido_id)))
+    .filter((pedido) => pedido && pedido.estado !== 'cancelado'
+      && Number(pedido.sucursal_id || 1) === sucursalId);
 }
 
 function mensajeCliente(db, pedido, ruta, transportista) {
-  const cliente = db.clientes.find((c) => c.id === Number(pedido.cliente_id));
+  const cliente = (db.clientes || []).find((c) => c.id === Number(pedido.cliente_id)
+    && Number(c.sucursal_id || 1) === Number(ruta.sucursal_id || 1));
   const detalle = (pedido.items || []).map((i) =>
     `• ${i.nombre} · ${i.cantidad} ${i.presentacion || 'unidad'}`).join('\n');
   return [
@@ -324,7 +329,8 @@ router.post('/:id/avisar-clientes', allow('admin', 'dueno', 'supervisor', 'almac
   const envios = [];
   const omitidos = [];
   pedidosDeRuta(db, ruta).forEach((pedido) => {
-    const cliente = db.clientes.find((c) => c.id === Number(pedido.cliente_id));
+    const cliente = (db.clientes || []).find((c) => c.id === Number(pedido.cliente_id)
+      && Number(c.sucursal_id || 1) === Number(ruta.sucursal_id || 1));
     const telefono = pedido.whatsapp_cliente || cliente?.whatsapp || cliente?.telefono || '';
     if (!links.soloDigitos(telefono)) { omitidos.push(pedido.cliente_nombre || cliente?.nombre || `Pedido ${pedido.codigo}`); return; }
     const mensaje = mensajeCliente(db, pedido, ruta, transportista);
@@ -357,7 +363,8 @@ router.post('/:id/avisar-vendedores', allow('admin', 'dueno', 'supervisor', 'alm
   const envios = [];
   const omitidos = [];
   porVendedor.forEach((pedidos, vendedorId) => {
-    const vendedor = db.usuarios.find((u) => u.id === vendedorId);
+    const vendedor = (db.usuarios || []).find((u) => u.id === vendedorId
+      && Number(u.sucursal_id || 1) === Number(ruta.sucursal_id || 1));
     if (!vendedor) return;
     const telefono = vendedor.whatsapp || vendedor.telefono || '';
     if (!links.soloDigitos(telefono)) { omitidos.push(vendedor.nombre); return; }

@@ -2,21 +2,60 @@
 // db.init() reemplazara TODA la base por el seed (pérdida de datos operativos).
 // Ahora cada versión aplica solo cambios aditivos y conserva pedidos/clientes.
 
-const VERSION_ACTUAL = 25;
+const VERSION_ACTUAL = 26;
 
 const MIGRACIONES = {
+  // v26: refuerza el aislamiento. El cierre de preventas pasa a guardarse por
+  // empresa y se corrige cualquier vendedor VT asignado de otra empresa.
+  26: (db) => {
+    let cambio = false;
+    const cfg = db.configuracion?.ventas;
+    if (cfg?.cierre_preventas && cfg.cierre_preventas.fecha) {
+      const viejo = cfg.cierre_preventas;
+      const sucursal = Number(viejo.sucursal_id || 1);
+      cfg.cierre_preventas = { [String(sucursal)]: { ...viejo, sucursal_id: sucursal } };
+      cambio = true;
+    }
+    (db.pedidos || []).forEach((p) => {
+      if (p.canal !== 'tienda_virtual' && p.origen !== 'tienda_virtual') return;
+      if (!p.vendedor_id) return;
+      const sucursalId = Number(p.sucursal_id || 1);
+      const actual = (db.usuarios || []).find((u) => u.id === p.vendedor_id);
+      if (actual && Number(actual.sucursal_id || 1) === sucursalId) return;
+      const candidatos = (db.usuarios || [])
+        .filter((u) => u.activo !== false && ['ventas', 'preventista', 'vendedor_camion'].includes(u.rol)
+          && Number(u.sucursal_id || 1) === sucursalId)
+        .sort((a, b) => a.id - b.id);
+      const elegido = candidatos.find((u) => u.repartidor_id) || candidatos[0];
+      if (!elegido) return;
+      const anterior = p.vendedor_id;
+      p.vendedor_id = elegido.id;
+      p.usuario_id = elegido.id;
+      cambio = true;
+      const cliente = (db.clientes || []).find((c) => c.id === p.cliente_id
+        && Number(c.sucursal_id || 1) === sucursalId);
+      if (cliente && Number(cliente.vendedor_id || 0) === Number(anterior)) {
+        cliente.vendedor_id = elegido.id;
+        if (!cliente.distribuidor_id && elegido.repartidor_id) cliente.distribuidor_id = elegido.repartidor_id;
+      }
+    });
+    return cambio;
+  },
   // v25: los pedidos de la tienda virtual deben aparecer en la preparación de
   // carga con vendedor asignado y con el detalle "Venta VT".
   25: (db) => {
     let cambio = false;
-    const vendedores = (db.usuarios || [])
-      .filter((u) => u.activo !== false && ['ventas', 'preventista', 'vendedor_camion'].includes(u.rol))
-      .sort((a, b) => a.id - b.id);
     (db.pedidos || []).forEach((p, indice) => {
       if (p.canal !== 'tienda_virtual' && p.origen !== 'tienda_virtual') return;
+      const sucursalId = Number(p.sucursal_id || 1);
+      const vendedores = (db.usuarios || [])
+        .filter((u) => u.activo !== false && ['ventas', 'preventista', 'vendedor_camion'].includes(u.rol)
+          && Number(u.sucursal_id || 1) === sucursalId)
+        .sort((a, b) => a.id - b.id);
       if (p.detalle_venta !== 'Venta VT') { p.detalle_venta = 'Venta VT'; cambio = true; }
       if (p.vendedor_id) return;
-      const cliente = (db.clientes || []).find((c) => c.id === p.cliente_id);
+      const cliente = (db.clientes || []).find((c) => c.id === p.cliente_id
+        && Number(c.sucursal_id || 1) === sucursalId);
       const propio = cliente?.vendedor_id ? vendedores.find((u) => u.id === cliente.vendedor_id) : null;
       const elegido = propio || vendedores.find((u) => u.repartidor_id)
         || vendedores[indice % Math.max(1, vendedores.length)];

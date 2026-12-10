@@ -98,7 +98,7 @@ router.get('/:id', (req, res) => {
 
 function requirePreventaAbierta(req, res, next) {
   if (!['ventas', 'preventista', 'vendedor_camion'].includes(req.user?.rol)) return next();
-  if (horario.vendedorCerrado(load(), req.user.id)) {
+  if (horario.vendedorCerrado(load(), req.user.id, req.user.sucursal_id || 1)) {
     return res.status(403).json({ error: 'Tu día de preventas/ventas ya fue cerrado por almacén. No puedes registrar más pedidos hasta el próximo día.' });
   }
   return next();

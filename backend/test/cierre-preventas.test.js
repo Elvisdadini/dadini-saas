@@ -18,25 +18,27 @@ function base() {
 
 test('cerrar preventas por vendedor deja a los demás vendedores activos', () => {
   const db = base();
-  cerrarPreventas(db, [2]);
-  assert.equal(vendedorCerrado(db, 2), true);
-  assert.equal(vendedorCerrado(db, 3), false);
-  assert.equal(db.configuracion.ventas.cierre_preventas.todos, false);
+  cerrarPreventas(db, 1, [2]);
+  assert.equal(vendedorCerrado(db, 2, 1), true);
+  assert.equal(vendedorCerrado(db, 3, 1), false);
+  assert.equal(vendedorCerrado(db, 2, 2), false);
+  assert.equal(db.configuracion.ventas.cierre_preventas['1'].todos, false);
 });
 
 test('cerrar preventas sin vendedores cierra a todos', () => {
   const db = base();
-  cerrarPreventas(db, null);
-  assert.equal(vendedorCerrado(db, 2), true);
-  assert.equal(vendedorCerrado(db, 3), true);
-  assert.equal(db.configuracion.ventas.cierre_preventas.todos, true);
+  cerrarPreventas(db, 1, null);
+  assert.equal(vendedorCerrado(db, 2, 1), true);
+  assert.equal(vendedorCerrado(db, 3, 1), true);
+  assert.equal(vendedorCerrado(db, 2, 2), false);
+  assert.equal(db.configuracion.ventas.cierre_preventas['1'].todos, true);
 });
 
 test('el cierre de preventas expira al cambiar de día', () => {
   const db = base();
-  cerrarPreventas(db, [2]);
-  db.configuracion.ventas.cierre_preventas.fecha = '2000-01-01';
-  assert.equal(vendedorCerrado(db, 2), false);
+  cerrarPreventas(db, 1, [2]);
+  db.configuracion.ventas.cierre_preventas['1'].fecha = '2000-01-01';
+  assert.equal(vendedorCerrado(db, 2, 1), false);
   assert.equal(fechaBolivia(), fechaBolivia());
 });
 

@@ -68,11 +68,13 @@ function entregadoPorProducto(pedidos) {
 }
 
 function resumenCarga(db, carga, indices) {
-  const vendedor = indices ? indices.usuarios.get(Number(carga.vendedor_id)) : db.usuarios.find((u) => u.id === carga.vendedor_id);
-  const repartidor = indices ? indices.repartidores.get(Number(carga.repartidor_id)) : db.repartidores.find((r) => r.id === carga.repartidor_id);
-  const vehiculo = indices ? indices.vehiculos.get(Number(carga.vehiculo_id)) : db.vehiculos.find((v) => v.id === carga.vehiculo_id);
-  const almacen = indices ? indices.almacenes.get(Number(carga.almacen_id)) : db.almacenes.find((a) => a.id === carga.almacen_id);
-  const ruta = indices ? indices.rutas.get(Number(carga.ruta_id)) : db.rutas.find((r) => r.id === carga.ruta_id);
+  const sucursalId = Number(carga.sucursal_id || 1);
+  const mismoTenant = (fila) => !fila || Number(fila.sucursal_id || 1) === sucursalId;
+  const vendedor = indices ? indices.usuarios.get(Number(carga.vendedor_id)) : (db.usuarios || []).find((u) => u.id === carga.vendedor_id && mismoTenant(u));
+  const repartidor = indices ? indices.repartidores.get(Number(carga.repartidor_id)) : (db.repartidores || []).find((r) => r.id === carga.repartidor_id && mismoTenant(r));
+  const vehiculo = indices ? indices.vehiculos.get(Number(carga.vehiculo_id)) : (db.vehiculos || []).find((v) => v.id === carga.vehiculo_id && mismoTenant(v));
+  const almacen = indices ? indices.almacenes.get(Number(carga.almacen_id)) : (db.almacenes || []).find((a) => a.id === carga.almacen_id && mismoTenant(a));
+  const ruta = indices ? indices.rutas.get(Number(carga.ruta_id)) : (db.rutas || []).find((r) => r.id === carga.ruta_id && mismoTenant(r));
   const ids = new Set((carga.pedidos_ids || []).map(Number));
   const pedidos = db.pedidos.filter((p) => ids.has(Number(p.id)));
   const entregado = entregadoPorProducto(pedidos);
@@ -141,16 +143,19 @@ function pedidosElegibles(db, fecha, vendedorId, almacenId) {
 function asignarVendedoresVT(db, pedidos, vendedorId = null) {
   const pendientes = pedidos.filter((p) => esVentaVT(p) && !p.vendedor_id);
   if (!pendientes.length) return 0;
-  const activos = (db.usuarios || [])
-    .filter((u) => u.activo !== false && ROLES_VENDEDOR.includes(u.rol))
-    .sort((a, b) => a.id - b.id);
-  const elegido = vendedorId ? activos.find((u) => u.id === Number(vendedorId)) : null;
-  if (!activos.length && !elegido) return 0;
   pendientes.forEach((p, indice) => {
+    const sucursalId = Number(p.sucursal_id || 1);
+    const activos = (db.usuarios || [])
+      .filter((u) => u.activo !== false && ROLES_VENDEDOR.includes(u.rol)
+        && Number(u.sucursal_id || 1) === sucursalId)
+      .sort((a, b) => a.id - b.id);
+    const elegido = vendedorId
+      ? activos.find((u) => u.id === Number(vendedorId)) : null;
     const cliente = (db.clientes || []).find((c) => c.id === p.cliente_id);
     const propio = cliente?.vendedor_id ? activos.find((u) => u.id === cliente.vendedor_id) : null;
     const vendedor = elegido || propio || activos.find((u) => u.repartidor_id)
-      || activos[indice % activos.length];
+      || activos[indice % Math.max(1, activos.length)];
+    if (!vendedor) return;
     p.vendedor_id = vendedor.id;
     p.usuario_id = vendedor.id;
     p.detalle_venta = 'Venta VT';
@@ -161,7 +166,7 @@ function asignarVendedoresVT(db, pedidos, vendedorId = null) {
       if (!cliente.distribuidor_id && vendedor.repartidor_id) cliente.distribuidor_id = vendedor.repartidor_id;
     }
   });
-  return pendientes.length;
+  return pendientes.filter((p) => p.vendedor_id).length;
 }
 
 router.get('/', (req, res) => {
@@ -468,7 +473,9 @@ router.post('/', allow('ventas', 'preventista', 'distribucion'), (req, res) => {
     : porVendedor;
   if (!pedidos.length) return res.status(400).json({ error: 'No hay pedidos pendientes para preparar con esos filtros.' });
 
-  const vendedor = db.usuarios.find((u) => u.id === vendedorId);
+  const vendedor = (db.usuarios || []).find((u) => u.id === vendedorId
+    && Number(u.sucursal_id || 1) === Number(req.user.sucursal_id || 1));
+  if (!vendedor) return res.status(400).json({ error: 'Selecciona un vendedor de tu empresa.' });
   const repartidorId = Number(body.repartidor_id) || vendedor?.repartidor_id || null;
   const distribuidor = db.usuarios.find((u) => u.rol === 'distribucion' && u.repartidor_id === Number(repartidorId));
   const vehiculoId = Number(body.vehiculo_id) || distribuidor?.vehiculo_id || vendedor?.vehiculo_id || null;
