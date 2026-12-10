@@ -372,6 +372,7 @@ export default function RutaDetalle() {
                 nombre: punto.cliente_nombre,
                 descripcion: `${punto.pedido_codigo} · ${punto.direccion}`,
                 tipo: 'cliente',
+                estado: punto.resultado_entrega || punto.estado,
                 acciones: [
                   ...(puedeRegistrarPedido ? [{ label: 'Registrar pedido', tone: 'blue', onClick: (p) => navigate(`/ventas/nueva?cliente=${p.cliente_id || ''}&from=mapa`) }] : []),
                   { label: 'Realizar entrega', tone: 'green', onClick: (p) => abrirEntregaDetallada(p.pedido_id) },
@@ -384,12 +385,15 @@ export default function RutaDetalle() {
                 nombre: `${v.cliente_nombre} · ${v.tipo}`,
                 descripcion: v.notas,
                 tipo: 'distribucion',
+                estado: v.resultado_entrega || v.estado || v.resultado,
+                motivo: v.motivo || null,
               })),
               ...(tracking?.ultima_posicion ? [{
                 id: 'tracking', latitud: tracking.ultima_posicion.latitud, longitud: tracking.ultima_posicion.longitud,
                 nombre: `${ruta.repartidor_emoji || ''} ${ruta.repartidor_nombre} · en vivo`,
                 descripcion: tracking.ultima_posicion.fecha ? new Date(tracking.ultima_posicion.fecha).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' }) : '',
                 tipo: 'distribucion',
+                estado: ruta.estado === 'en_camino' ? 'en_camino' : 'programada',
               }] : []),
               ...(ubicacion ? [{ id: 'yo', latitud: ubicacion.latitud, longitud: ubicacion.longitud, nombre: 'Tu ubicación', tipo: 'visita' }] : []),
             ]}

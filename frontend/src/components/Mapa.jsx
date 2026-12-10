@@ -4,29 +4,11 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Crosshair, Loader2, RefreshCcw } from 'lucide-react';
 import { esCoordenaValida, formatoCoords, obtenerUbicacion } from '../geo';
+import { colorDePunto, estadoDePunto } from '../estados-mapa';
 import CapaMapa from './CapaMapa';
 
-const COLORES = {
-  cliente: '#ff6500',
-  visita: '#2563eb',
-  cobranza: '#16a34a',
-  distribucion: '#7c3aed',
-  venta: '#ff6500',
-  alta_cliente: '#0ea5e9',
-};
-
-const COLORES_ESTADO = {
-  pendiente: '#f59e0b', visitado: '#16a34a', pedido: '#16a34a', entregado: '#16a34a',
-  pagado: '#16a34a', completada: '#16a34a', sin_pedido: '#dc2626', no_pedido: '#dc2626',
-  cerrado: '#dc2626', vencido: '#dc2626', cancelada: '#dc2626', fallida: '#dc2626',
-  parcial: '#f59e0b', en_camino: '#f59e0b', preparando: '#f59e0b', enviado: '#2563eb',
-  credito: '#7c3aed', sin_compra_mes: '#6b7280',
-};
-
 function icono(punto) {
-  const tipo = punto?.tipo || 'cliente';
-  const clave = punto?.estado || punto?.resultado || punto?.estado_pago || tipo;
-  const color = COLORES_ESTADO[clave] || COLORES[tipo] || COLORES.cliente;
+  const color = colorDePunto(punto);
   return L.divIcon({
     className: 'map-marker-wrap',
     html: `<span class="map-marker" style="--marker:${color}"></span>${punto?.acciones?.length ? '<span class="map-pin-boton">＋</span>' : ''}`,
@@ -105,8 +87,9 @@ export default function Mapa({ puntos = [], linea = false, altura = 320, centro,
   // desde el popup era posible porque el estado y las acciones quedaban
   // congelados. Ahora cada actualización de datos refresca marcadores.
   const firmaDatos = (puntos || []).map((p) => [
-    p?.id, p?.estado, p?.resultado, p?.estado_pago, p?.nombre, p?.cliente_nombre,
-    p?.descripcion, p?.direccion, (p?.acciones || []).map((a) => a?.label).join(','),
+    p?.id, p?.estado, p?.resultado_entrega, p?.resultado, p?.estado_pago, p?.motivo,
+    p?.nombre, p?.cliente_nombre, p?.descripcion, p?.direccion,
+    (p?.acciones || []).map((a) => a?.label).join(','),
   ].join('~')).join('|');
   const validos = useMemo(() => (puntos || [])
     .filter((p) => esCoordenaValida(p?.latitud, p?.longitud))
@@ -163,7 +146,7 @@ export default function Mapa({ puntos = [], linea = false, altura = 320, centro,
                 <Popup>
                   <strong>{p.nombre || p.cliente_nombre || 'Punto'}</strong><br />
                   <span>{p.descripcion || p.direccion || ''}</span><br />
-                  {(p.estado || p.resultado || p.estado_pago) && <><strong>{String(p.estado || p.resultado || p.estado_pago).replaceAll('_', ' ')}</strong><br /></>}
+                  {estadoDePunto(p) && <><strong>{String(estadoDePunto(p)).replaceAll('_', ' ')}{p.motivo ? ` · ${p.motivo}` : ''}</strong><br /></>}
                   <small>{formatoCoords(p.latitud, p.longitud)}</small>
                   {p.acciones?.length > 0 && (
                     <div className="map-popup-actions">

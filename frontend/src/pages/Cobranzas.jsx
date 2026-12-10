@@ -217,7 +217,7 @@ export default function Cobranzas() {
         </div>
         <div className="panel-body">
           <div className="grid" style={{ gridTemplateColumns: '1.1fr 1fr', gap: 14 }}>
-            <Mapa altura={240} puntos={visitas.map((v) => ({ id: v.id, latitud: v.latitud, longitud: v.longitud, nombre: v.cliente_nombre, descripcion: v.notas, tipo: 'cobranza' }))} />
+            <Mapa altura={240} puntos={visitas.map((v) => ({ id: v.id, latitud: v.latitud, longitud: v.longitud, nombre: v.cliente_nombre, descripcion: v.notas, tipo: 'cobranza', estado: v.resultado || v.estado, motivo: v.motivo || null }))} />
             <div className="geo-lista">
               {visitas.length === 0 && <p className="small muted">Todavía no hay visitas de cobranza geolocalizadas.</p>}
               {visitas.slice(0, 6).map((v) => (

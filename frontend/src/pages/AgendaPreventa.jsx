@@ -296,7 +296,8 @@ export default function AgendaPreventa() {
         nombre: `${v.cliente_nombre} · ${v.resultado}`,
         descripcion: v.notas,
         tipo: 'visita',
-        estado: v.resultado,
+        estado: v.resultado === 'no_pedido' && v.motivo ? v.motivo : v.resultado,
+        motivo: v.motivo || null,
       })),
   ];
 

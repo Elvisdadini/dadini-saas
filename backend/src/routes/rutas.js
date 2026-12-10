@@ -55,6 +55,8 @@ function rutaResumen(db, ruta, indices) {
         pedido_codigo: pedido?.codigo || '—',
         orden: parada.orden,
         estado: parada.estado,
+        resultado_entrega: parada.resultado_entrega || null,
+        motivo: parada.motivo || null,
         cliente_id: cliente?.id || null,
         cliente_nombre: cliente?.nombre || 'Cliente eliminado',
         direccion: cliente?.direccion || pedido?.entrega_direccion || '',
