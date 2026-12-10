@@ -8,6 +8,8 @@ const { subirFoto } = require('../fotos');
 const { requireActividad } = require('../actividades');
 const { porId } = require('../indexes');
 const { paginar } = require('../utils');
+const links = require('../whatsapp-links');
+const avisos = require('../avisos-app');
 
 async function subirComprobante(datos, prefijo) {
   if (typeof datos === 'string' && datos.startsWith('data:image/')) {
@@ -240,6 +242,143 @@ router.get('/disponibles', (req, res) => {
     ['vendedor_id', 'repartidor_asignado_id', 'usuario_id', 'responsable_cobro_id']);
   if (req.query.solo_reparto === 'true') pedidos = pedidos.filter((p) => ['delivery', 'ruta'].includes(p.canal));
   return res.json({ pedidos: pedidos.map((p) => pedidoResumen(db, p)) });
+});
+
+function puedeAvisarRuta(req, ruta) {
+  if (['admin', 'dueno', 'supervisor', 'almacen'].includes(req.user?.rol)) return true;
+  return rutaPropia(req, ruta);
+}
+
+function datosRuta(db, ruta) {
+  const repartidor = db.repartidores.find((r) => r.id === Number(ruta.repartidor_id));
+  const vehiculo = db.vehiculos.find((v) => v.id === Number(ruta.vehiculo_id));
+  const transportista = `${repartidor?.nombre || 'el distribuidor'}${repartidor?.whatsapp || repartidor?.telefono ? ` (${repartidor.whatsapp || repartidor.telefono})` : ''} en ${vehiculo ? `${vehiculo.placa} ${vehiculo.marca || ''} ${vehiculo.modelo || ''}`.trim() : 'el vehículo asignado'}`;
+  return { repartidor, vehiculo, transportista };
+}
+
+function pedidosDeRuta(db, ruta) {
+  return (ruta.paradas || [])
+    .slice()
+    .sort((a, b) => a.orden - b.orden)
+    .map((parada) => db.pedidos.find((p) => p.id === Number(parada.pedido_id)))
+    .filter((pedido) => pedido && pedido.estado !== 'cancelado');
+}
+
+function mensajeCliente(db, pedido, ruta, transportista) {
+  const cliente = db.clientes.find((c) => c.id === Number(pedido.cliente_id));
+  const detalle = (pedido.items || []).map((i) =>
+    `• ${i.nombre} · ${i.cantidad} ${i.presentacion || 'unidad'}`).join('\n');
+  return [
+    `Hola ${cliente?.nombre || pedido.cliente_nombre || 'cliente'}, tu pedido ${pedido.codigo} fue confirmado para entrega ${pedido.fecha_entrega_programada || ruta.fecha}.`,
+    detalle,
+    `Total: Bs ${round2(pedido.total || 0).toFixed(2)}`,
+    `Lo lleva ${transportista}.`,
+    'Te avisaremos cuando esté en camino. ¡Gracias!',
+  ].filter(Boolean).join('\n');
+}
+
+function mensajeVendedor(vendedor, pedidos, ruta, transportista) {
+  const detalle = pedidos.map((p) =>
+    `• ${p.codigo} · ${p.cliente_nombre} · Bs ${round2(p.total || 0).toFixed(2)}`).join('\n');
+  return [
+    `Hola ${vendedor.nombre}, tus pedidos de la ruta ${ruta.codigo} los lleva ${transportista}.`,
+    detalle,
+    `Entrega programada: ${ruta.fecha}. Sigue el estado en la app.`,
+  ].join('\n');
+}
+
+function registrarWhatsapp(db, opciones) {
+  if (!Array.isArray(db.mensajes_whatsapp)) db.mensajes_whatsapp = [];
+  const ahora = new Date().toISOString();
+  const telefono = links.soloDigitos(opciones.telefono || '');
+  if (!telefono) return null;
+  const registro = {
+    id: nextId(db.mensajes_whatsapp),
+    tipo: opciones.tipo || 'pedido',
+    cliente_id: opciones.cliente_id || null,
+    pedido_id: opciones.pedido_id || null,
+    telefono,
+    mensaje: opciones.mensaje,
+    referencia: opciones.referencia || null,
+    monto: round2(opciones.monto || 0),
+    estado: 'generado',
+    latitud: null,
+    longitud: null,
+    usuario_id: opciones.usuario_id || null,
+    destinatario_usuario_id: opciones.destinatario_usuario_id || null,
+    fecha: ahora,
+    created_at: ahora,
+    url: links.urlDe(telefono, opciones.mensaje),
+  };
+  db.mensajes_whatsapp.unshift(registro);
+  return { id: registro.id, nombre: opciones.nombre, telefono, url: registro.url };
+}
+
+// Aviso al cliente con el detalle de su pedido y quién lo lleva.
+router.post('/:id/avisar-clientes', allow('admin', 'dueno', 'supervisor', 'almacen', 'ventas', 'preventista', 'distribucion'), (req, res) => {
+  const db = load();
+  const ruta = db.rutas.find((r) => r.id === Number(req.params.id));
+  if (!ruta) return res.status(404).json({ error: 'Ruta no encontrada.' });
+  if (!puedeAvisarRuta(req, ruta)) return res.status(403).json({ error: 'No tienes acceso a esta ruta.' });
+  const { transportista } = datosRuta(db, ruta);
+  const envios = [];
+  const omitidos = [];
+  pedidosDeRuta(db, ruta).forEach((pedido) => {
+    const cliente = db.clientes.find((c) => c.id === Number(pedido.cliente_id));
+    const telefono = pedido.whatsapp_cliente || cliente?.whatsapp || cliente?.telefono || '';
+    if (!links.soloDigitos(telefono)) { omitidos.push(pedido.cliente_nombre || cliente?.nombre || `Pedido ${pedido.codigo}`); return; }
+    const mensaje = mensajeCliente(db, pedido, ruta, transportista);
+    const envio = registrarWhatsapp(db, {
+      tipo: 'pedido', cliente_id: pedido.cliente_id, pedido_id: pedido.id,
+      telefono, mensaje, referencia: `Aviso de ruta ${ruta.codigo}`,
+      monto: pedido.total, nombre: cliente?.nombre || pedido.cliente_nombre,
+      usuario_id: req.user.id,
+    });
+    if (envio) envios.push(envio);
+  });
+  audit(db, req, 'Aviso de pedidos por WhatsApp', 'Distribución', `${ruta.codigo} · ${envios.length} cliente(s)`);
+  save();
+  return res.json({ envios, omitidos });
+});
+
+// Aviso a cada vendedor con los pedidos de su ruta y el distribuidor asignado.
+router.post('/:id/avisar-vendedores', allow('admin', 'dueno', 'supervisor', 'almacen', 'ventas', 'preventista', 'distribucion'), (req, res) => {
+  const db = load();
+  const ruta = db.rutas.find((r) => r.id === Number(req.params.id));
+  if (!ruta) return res.status(404).json({ error: 'Ruta no encontrada.' });
+  if (!puedeAvisarRuta(req, ruta)) return res.status(403).json({ error: 'No tienes acceso a esta ruta.' });
+  const { transportista } = datosRuta(db, ruta);
+  const porVendedor = new Map();
+  pedidosDeRuta(db, ruta).forEach((pedido) => {
+    if (!pedido.vendedor_id) return;
+    if (!porVendedor.has(Number(pedido.vendedor_id))) porVendedor.set(Number(pedido.vendedor_id), []);
+    porVendedor.get(Number(pedido.vendedor_id)).push(pedido);
+  });
+  const envios = [];
+  const omitidos = [];
+  porVendedor.forEach((pedidos, vendedorId) => {
+    const vendedor = db.usuarios.find((u) => u.id === vendedorId);
+    if (!vendedor) return;
+    const telefono = vendedor.whatsapp || vendedor.telefono || '';
+    if (!links.soloDigitos(telefono)) { omitidos.push(vendedor.nombre); return; }
+    const mensaje = mensajeVendedor(vendedor, pedidos, ruta, transportista);
+    const envio = registrarWhatsapp(db, {
+      tipo: 'pedido', telefono, mensaje, referencia: `Distribuidor de ruta ${ruta.codigo}`,
+      destinatario_usuario_id: vendedor.id, nombre: vendedor.nombre, usuario_id: req.user.id,
+    });
+    if (envio) envios.push(envio);
+    avisos.avisar(db, {
+      titulo: 'Tus pedidos están en ruta',
+      detalle: `${ruta.codigo} · ${pedidos.length} pedido(s) · ${transportista}`,
+      ruta: `/rutas/${ruta.id}`,
+      usuario_id: vendedor.id,
+      sucursal_id: vendedor.sucursal_id || 1,
+      tipo: 'ruta',
+    });
+  });
+  audit(db, req, 'Aviso de distribuidor a vendedores', 'Distribución', `${ruta.codigo} · ${envios.length} vendedor(es)`);
+  save();
+  return res.json({ envios, omitidos });
 });
 
 router.get('/:id', (req, res) => {
@@ -684,3 +823,4 @@ router.patch('/:id/tracking', allow('distribucion', 'admin', 'dueno'), (req, res
 });
 
 module.exports = router;
+module.exports._test = { datosRuta, pedidosDeRuta, mensajeCliente, mensajeVendedor };

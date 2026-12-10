@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  ArrowDown, ArrowLeft, ArrowUp, Check, CheckCircle2, Clock3, Crosshair, Flag, MapPin, Minus, Navigation, Package,
-  Phone, Plus, Printer, Receipt, Route as RouteIcon, Trash2, Truck, Undo2, X, XCircle,
+  ArrowDown, ArrowLeft, ArrowUp, Check, CheckCircle2, Clock3, Crosshair, Flag, MapPin, MessageCircle, Minus, Navigation, Package,
+  Phone, Plus, Printer, Receipt, Route as RouteIcon, Send, Trash2, Truck, Undo2, X, XCircle,
 } from 'lucide-react';
 import { api } from '../api';
 import { useAuth } from '../auth';
@@ -41,8 +41,11 @@ export default function RutaDetalle() {
   const [agregarForm, setAgregarForm] = useState({ producto_id: '', cantidad: 1 });
   const [devueltos, setDevueltos] = useState([]);
   const [firma, setFirma] = useState(null);
+  const [avisosWhatsapp, setAvisosWhatsapp] = useState(null);
+  const [avisando, setAvisando] = useState(false);
 
   const puedeEditar = ['admin', 'dueno', 'supervisor', 'distribucion', 'preventista'].includes(user?.rol);
+  const puedeAvisar = ['admin', 'dueno', 'supervisor', 'almacen', 'ventas', 'preventista', 'distribucion'].includes(user?.rol);
   const puedeRegistrarPedido = ['admin', 'dueno', 'supervisor', 'preventista'].includes(user?.rol);
 
   const cargar = useCallback(async () => {
@@ -109,6 +112,23 @@ export default function RutaDetalle() {
       toast(`Ruta marcada como ${estado.replace('_', ' ')}`);
       setConfirm(null);
     } catch (error) { toast(error.message, 'error'); } finally { setBusy(false); }
+  };
+
+  const enviarAvisos = async (destino) => {
+    setAvisando(true);
+    try {
+      const path = destino === 'clientes' ? 'avisar-clientes' : 'avisar-vendedores';
+      const r = await api.post(`/rutas/${id}/${path}`, {});
+      setAvisosWhatsapp({ destino, ...r });
+      toast.exito(destino === 'clientes' ? 'Clientes avisados' : 'Vendedores avisados',
+        `${r.envios.length} mensaje(s) preparado(s) y registrado(s).`);
+    } catch (error) { toast(error.message, 'error'); } finally { setAvisando(false); }
+  };
+
+  const abrirChats = () => {
+    (avisosWhatsapp?.envios || []).forEach((envio, i) => {
+      window.setTimeout(() => window.open(envio.url, '_blank', 'noopener,noreferrer'), i * 250);
+    });
   };
 
   const cambiarParada = async (pedidoId, estado) => {
@@ -309,6 +329,12 @@ export default function RutaDetalle() {
           <>
             <button className="btn btn-ghost" onClick={() => navigate('/distribucion')}><ArrowLeft size={15} /> Volver</button>
             <button className="btn btn-outline" onClick={() => window.print()}><Printer size={14} /> Hoja de ruta</button>
+            {puedeAvisar && ruta.total_paradas > 0 && (
+              <>
+                <button className="btn btn-green" onClick={() => enviarAvisos('clientes')} disabled={avisando}><MessageCircle size={14} /> Avisar clientes</button>
+                <button className="btn btn-soft" onClick={() => enviarAvisos('vendedores')} disabled={avisando}><MessageCircle size={14} /> Avisar vendedores</button>
+              </>
+            )}
             {puedeEditar && ruta.estado === 'programada' && <button className="btn btn-soft" onClick={optimizar} disabled={busy}><RouteIcon size={14} /> Optimizar por distancia</button>}
             {puedeEditar && ruta.estado === 'en_camino' && <button className="btn btn-soft" onClick={enviarUbicacion} disabled={ubicando}><Navigation size={14} /> Enviar ubicación</button>}
             {puedeEditar && ruta.estado === 'programada' && <button className="btn btn-primary" onClick={() => setConfirm('en_camino')}><Truck size={14} /> Iniciar ruta</button>}
@@ -658,6 +684,28 @@ export default function RutaDetalle() {
           </div>
         ))}
         {!pagosTienda.length && <p className="small muted">No hay pedidos de tienda virtual en esta ruta.</p>}
+      </Modal>
+
+      <Modal open={Boolean(avisosWhatsapp)} onClose={() => setAvisosWhatsapp(null)}
+        title={avisosWhatsapp?.destino === 'clientes' ? 'Avisos a clientes' : 'Avisos a vendedores'}
+        subtitle="Mensajes registrados en la trazabilidad de WhatsApp. Ábrelos para enviarlos desde tu WhatsApp."
+        size="lg"
+        footer={(
+          <>
+            <button className="btn btn-ghost" onClick={() => setAvisosWhatsapp(null)}>Cerrar</button>
+            <button className="btn btn-green" onClick={abrirChats} disabled={!avisosWhatsapp?.envios?.length}><Send size={14} /> Abrir todos los chats</button>
+          </>
+        )}>
+        <div className="form-stack">
+          <div className="notice notice-info">{avisosWhatsapp?.envios?.length || 0} mensaje(s) listo(s){avisosWhatsapp?.omitidos?.length ? ` · Sin WhatsApp: ${avisosWhatsapp.omitidos.join(', ')}` : ''}</div>
+          {(avisosWhatsapp?.envios || []).map((envio) => (
+            <div className="split" key={envio.id}>
+              <span><strong>{envio.nombre}</strong> <span className="small muted">{envio.telefono}</span></span>
+              <button className="btn btn-green btn-sm" onClick={() => window.open(envio.url, '_blank', 'noopener,noreferrer')}><MessageCircle size={13} /> Abrir chat</button>
+            </div>
+          ))}
+          {!avisosWhatsapp?.envios?.length && <p className="small muted">No hay destinatarios con WhatsApp registrado en esta ruta.</p>}
+        </div>
       </Modal>
 
       <Confirm
