@@ -59,6 +59,7 @@ function pedidoResumen(db, pedido, detalle = false, indices) {
   const responsableCobroId = enMora ? (cobradorId || pedido.vendedor_id) : pedido.vendedor_id;
   const base = {
     ...pedido,
+    detalle_venta: pedido.detalle_venta || (pedido.canal === 'tienda_virtual' ? 'Venta VT' : pedido.es_venta_directa ? 'Venta directa' : 'Venta desde almacén'),
     cliente_nombre: cliente?.nombre || 'Cliente eliminado',
     cliente_tipo: cliente?.tipo || 'minorista',
     cliente_zona: cliente?.zona || '',
@@ -164,7 +165,7 @@ function dashboard(db, periodo = '30d', req = null) {
     });
   }
 
-  const porCanal = ['mostrador', 'delivery', 'ruta', 'whatsapp'].map((canal) => {
+  const porCanal = ['mostrador', 'delivery', 'ruta', 'whatsapp', 'tienda_virtual'].map((canal) => {
     const items = delPeriodo.filter((p) => p.canal === canal);
     return { canal, total: round2(items.reduce((s, p) => s + p.total, 0)), pedidos: items.length };
   });

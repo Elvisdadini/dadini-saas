@@ -255,10 +255,28 @@ router.post('/pedido', async (req, res) => {
   const entrega = horario.proximoDiaLaboral(horario.fechaBolivia(), sucursal.id);
   const pagoMetodo = ['contra_entrega', 'qr', 'transferencia'].includes(req.body?.pago_metodo)
     ? req.body.pago_metodo : 'contra_entrega';
+  // Todo pedido de la tienda nace atribuido al vendedor del cliente. Si el
+  // cliente no tiene uno, se elige un vendedor activo (de preferencia con
+  // repartidor) para que aparezca en la preparación de carga sin pasos extra.
+  const almacen = (db.almacenes || []).find((a) => Number(a.sucursal_id || 1) === Number(sucursal.id) && a.activo !== false) || (db.almacenes || [])[0];
+  const vendedores = (db.usuarios || [])
+    .filter((u) => u.activo !== false && ['ventas', 'preventista', 'vendedor_camion'].includes(u.rol))
+    .sort((a, b) => a.id - b.id);
+  const propio = cliente.vendedor_id ? vendedores.find((u) => u.id === cliente.vendedor_id) : null;
+  const vendedorVT = propio || vendedores.find((u) => u.repartidor_id)
+    || vendedores[(db.pedidos || []).filter((p) => p.canal === 'tienda_virtual').length % Math.max(1, vendedores.length)];
+  if (vendedorVT && !cliente.vendedor_id) {
+    cliente.vendedor_id = vendedorVT.id;
+    cliente.ruta_venta = cliente.ruta_venta || vendedorVT.ruta_venta || null;
+    cliente.zona = cliente.zona || vendedorVT.zona_venta || '';
+    if (!cliente.distribuidor_id && vendedorVT.repartidor_id) cliente.distribuidor_id = vendedorVT.repartidor_id;
+  }
   const pedido = {
     id: nextId(db.pedidos), codigo: nextCode(db.pedidos, 'codigo', 'VTA', 1001),
     cliente_id: cliente.id, cliente_nombre: cliente.nombre, whatsapp_cliente: telefono,
-    vendedor_id: null, usuario_id: null, canal: 'tienda_virtual', estado: 'preparando',
+    vendedor_id: vendedorVT?.id || null, usuario_id: vendedorVT?.id || null,
+    canal: 'tienda_virtual', detalle_venta: 'Venta VT', estado: 'preparando',
+    almacen_id: almacen?.id || null,
     estado_pago: pagoMetodo === 'contra_entrega' ? 'por_cobrar' : 'pendiente_validacion',
     pago_metodo: pagoMetodo, pago_estado: pagoMetodo === 'contra_entrega' ? 'por_cobrar' : 'pendiente',
     qr_id: req.body?.qr_id ? Number(req.body.qr_id) : null,
@@ -276,7 +294,6 @@ router.post('/pedido', async (req, res) => {
     created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
   };
   // Descuenta el stock real del almacén de la empresa, como una venta normal.
-  const almacen = (db.almacenes || []).find((a) => Number(a.sucursal_id || 1) === Number(sucursal.id) && a.activo !== false) || (db.almacenes || [])[0];
   if (almacen) {
     const kardex = require('../kardex');
     lineas.forEach((l) => {

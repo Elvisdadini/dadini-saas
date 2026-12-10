@@ -195,6 +195,7 @@ const TONES = {
   delivery: ['orange', 'Delivery'],
   ruta: ['purple', 'Ruta'],
   whatsapp: ['green', 'WhatsApp'],
+  tienda_virtual: ['orange', 'Venta VT'],
   entrada: ['green', 'Entrada'],
   salida: ['red', 'Salida'],
   transferencia_salida: ['amber', 'Transf. salida'],

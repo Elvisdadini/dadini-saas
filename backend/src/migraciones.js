@@ -2,9 +2,38 @@
 // db.init() reemplazara TODA la base por el seed (pérdida de datos operativos).
 // Ahora cada versión aplica solo cambios aditivos y conserva pedidos/clientes.
 
-const VERSION_ACTUAL = 24;
+const VERSION_ACTUAL = 25;
 
 const MIGRACIONES = {
+  // v25: los pedidos de la tienda virtual deben aparecer en la preparación de
+  // carga con vendedor asignado y con el detalle "Venta VT".
+  25: (db) => {
+    let cambio = false;
+    const vendedores = (db.usuarios || [])
+      .filter((u) => u.activo !== false && ['ventas', 'preventista', 'vendedor_camion'].includes(u.rol))
+      .sort((a, b) => a.id - b.id);
+    (db.pedidos || []).forEach((p, indice) => {
+      if (p.canal !== 'tienda_virtual' && p.origen !== 'tienda_virtual') return;
+      if (p.detalle_venta !== 'Venta VT') { p.detalle_venta = 'Venta VT'; cambio = true; }
+      if (p.vendedor_id) return;
+      const cliente = (db.clientes || []).find((c) => c.id === p.cliente_id);
+      const propio = cliente?.vendedor_id ? vendedores.find((u) => u.id === cliente.vendedor_id) : null;
+      const elegido = propio || vendedores.find((u) => u.repartidor_id)
+        || vendedores[indice % Math.max(1, vendedores.length)];
+      if (!elegido) return;
+      p.vendedor_id = elegido.id;
+      p.usuario_id = elegido.id;
+      cambio = true;
+      if (cliente && !cliente.vendedor_id) {
+        cliente.vendedor_id = elegido.id;
+        cliente.ruta_venta = cliente.ruta_venta || elegido.ruta_venta || null;
+        cliente.zona = cliente.zona || elegido.zona_venta || '';
+        if (!cliente.distribuidor_id && elegido.repartidor_id) cliente.distribuidor_id = elegido.repartidor_id;
+        cambio = true;
+      }
+    });
+    return cambio;
+  },
   // v20: campos introducidos por el_control de módulos contratados y la cola
   // de sincronización. No borra ni reescribe registros existentes.
   // v24: distingue promociones del sistema (dueño) de las solicitadas por admin.

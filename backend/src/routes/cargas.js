@@ -4,6 +4,7 @@ const { authRequired, allow } = require('../auth');
 const { nextId, nextCode, audit, num, round2 } = require('../utils');
 const { pedidoResumen } = require('../services');
 const { buildIndices } = require('../indexes');
+const horario = require('../horario');
 
 const router = express.Router();
 router.use(authRequired);
@@ -110,14 +111,57 @@ function resumenCarga(db, carga, indices) {
   };
 }
 
+const ROLES_VENDEDOR = ['ventas', 'preventista', 'vendedor_camion'];
+
+function esVentaVT(pedido) {
+  return pedido?.canal === 'tienda_virtual' || pedido?.origen === 'tienda_virtual';
+}
+
+// Los pedidos de la tienda se preparan el día de la creación O el día de la
+// entrega programada (suelen crearse hoy para entregar mañana).
+function fechaPedido(pedido) {
+  return horario.fechaBolivia(pedido.created_at) || String(pedido.created_at || '').slice(0, 10);
+}
+
 function pedidosElegibles(db, fecha, vendedorId, almacenId) {
-  return db.pedidos.filter((p) => {
+  return (db.pedidos || []).filter((p) => {
     if (p.estado === 'cancelado' || p.estado === 'entregado' || p.carga_id) return false;
-    if (fecha && p.created_at.slice(0, 10) !== fecha) return false;
+    const creacion = fechaPedido(p);
+    const entrega = p.fecha_entrega_programada || creacion;
+    if (fecha && creacion !== fecha && entrega !== fecha) return false;
     if (vendedorId && p.vendedor_id !== Number(vendedorId)) return false;
     if (almacenId && p.almacen_id !== Number(almacenId)) return false;
     return ['pendiente', 'preparando', 'enviado'].includes(p.estado);
   });
+}
+
+// Si el cliente de la tienda no tenía vendedor, se lo asigna al preparar la
+// carga. Si hay un vendedor seleccionado en el filtro, se usa ese para que el
+// pedido entre en la carga que se está armando.
+function asignarVendedoresVT(db, pedidos, vendedorId = null) {
+  const pendientes = pedidos.filter((p) => esVentaVT(p) && !p.vendedor_id);
+  if (!pendientes.length) return 0;
+  const activos = (db.usuarios || [])
+    .filter((u) => u.activo !== false && ROLES_VENDEDOR.includes(u.rol))
+    .sort((a, b) => a.id - b.id);
+  const elegido = vendedorId ? activos.find((u) => u.id === Number(vendedorId)) : null;
+  if (!activos.length && !elegido) return 0;
+  pendientes.forEach((p, indice) => {
+    const cliente = (db.clientes || []).find((c) => c.id === p.cliente_id);
+    const propio = cliente?.vendedor_id ? activos.find((u) => u.id === cliente.vendedor_id) : null;
+    const vendedor = elegido || propio || activos.find((u) => u.repartidor_id)
+      || activos[indice % activos.length];
+    p.vendedor_id = vendedor.id;
+    p.usuario_id = vendedor.id;
+    p.detalle_venta = 'Venta VT';
+    if (cliente && !cliente.vendedor_id) {
+      cliente.vendedor_id = vendedor.id;
+      cliente.ruta_venta = cliente.ruta_venta || vendedor.ruta_venta || null;
+      cliente.zona = cliente.zona || vendedor.zona_venta || '';
+      if (!cliente.distribuidor_id && vendedor.repartidor_id) cliente.distribuidor_id = vendedor.repartidor_id;
+    }
+  });
+  return pendientes.length;
 }
 
 router.get('/', (req, res) => {
@@ -157,10 +201,16 @@ router.get('/', (req, res) => {
 router.get('/preparar', (req, res) => {
   const db = load();
   const indices = buildIndices(db);
-  const fecha = req.query.fecha || new Date().toISOString().slice(0, 10);
+  const fecha = req.query.fecha || horario.fechaBolivia();
   const vendedorId = req.query.vendedor_id ? Number(req.query.vendedor_id) : null;
   const almacenId = req.query.almacen_id ? Number(req.query.almacen_id) : null;
-  const pedidos = pedidosElegibles(db, fecha, vendedorId, almacenId);
+  const elegibles = pedidosElegibles(db, fecha, null, almacenId);
+  const asignadosVT = asignarVendedoresVT(db, elegibles, vendedorId);
+  const pedidos = vendedorId
+    ? elegibles.filter((p) => p.vendedor_id === vendedorId)
+    : elegibles;
+  const porVendedor = new Map();
+  pedidos.forEach((p) => porVendedor.set(p.vendedor_id, (porVendedor.get(p.vendedor_id) || 0) + 1));
   const vendedores = [...new Set(pedidos.map((p) => p.vendedor_id))]
     .map((id) => indices.usuarios.get(Number(id)))
     .filter(Boolean)
@@ -173,8 +223,7 @@ router.get('/preparar', (req, res) => {
     }));
   const primeraSugerencia = vendedores.find((v) => v.repartidor_id) || null;
   const lineas = generarLineas(db, pedidos, indices);
-  const porVendedor = new Map();
-  pedidos.forEach((p) => porVendedor.set(p.vendedor_id, (porVendedor.get(p.vendedor_id) || 0) + 1));
+  if (asignadosVT) save();
   return res.json({
     fecha,
     pedidos: pedidos.map((p) => pedidoResumen(db, p, false, indices)),
@@ -184,6 +233,7 @@ router.get('/preparar', (req, res) => {
       unidades: lineas.reduce((s, l) => s + l.cantidad_unidades, 0),
       cajas: lineas.reduce((s, l) => s + l.cajas_a_preparar, 0),
       monto: round2(pedidos.reduce((s, p) => s + p.total, 0)),
+      pedidos_tienda_virtual: pedidos.filter(esVentaVT).length,
     },
     vendedores,
     sugerencia: {
@@ -191,10 +241,12 @@ router.get('/preparar', (req, res) => {
       repartidor_id: primeraSugerencia?.repartidor_id || null,
       vehiculo_id: primeraSugerencia?.vehiculo_id || null,
     },
-    vendedores_disponibles: db.usuarios.filter((u) => u.rol === 'ventas' && u.activo).map((u) => ({ id: u.id, nombre: u.nombre })),
-    repartidores: db.repartidores.filter((r) => r.activo),
-    vehiculos: db.vehiculos.filter((v) => v.activo && v.estado === 'operativo'),
-    almacenes: db.almacenes.filter((a) => a.activo),
+    vendedores_disponibles: (db.usuarios || [])
+      .filter((u) => u.activo !== false && ROLES_VENDEDOR.includes(u.rol))
+      .map((u) => ({ id: u.id, nombre: u.nombre, repartidor_id: u.repartidor_id || null, vehiculo_id: u.vehiculo_id || null })),
+    repartidores: (db.repartidores || []).filter((r) => r.activo),
+    vehiculos: (db.vehiculos || []).filter((v) => v.activo && v.estado === 'operativo'),
+    almacenes: (db.almacenes || []).filter((a) => a.activo),
   });
 });
 
@@ -314,7 +366,7 @@ router.get('/manifiesto', (req, res) => {
 
     if (!g.clientes.has(p.cliente_id)) g.clientes.set(p.cliente_id, { id: p.cliente_id, nombre: p.cliente_nombre, zona: p.cliente_zona, telefono: p.cliente_telefono, pedidos: [], unidades: 0, cajas: 0, monto: 0 });
     const c = g.clientes.get(p.cliente_id);
-    c.pedidos.push({ id: p.id, codigo: p.codigo, fecha: p.fecha_entrega, estado: p.estado, vendedor: p.vendedor_nombre, items: p.items_count, unidades: p.unidades, cajas: p.cajas, total: p.total });
+    c.pedidos.push({ id: p.id, codigo: p.codigo, fecha: p.fecha_entrega, estado: p.estado, detalle_venta: p.detalle_venta, vendedor: p.vendedor_nombre, items: p.items_count, unidades: p.unidades, cajas: p.cajas, total: p.total });
     c.unidades += p.unidades; c.cajas += p.cajas; c.monto += p.total;
 
     p.lineas.forEach((l) => {
@@ -374,7 +426,7 @@ router.get('/manifiesto', (req, res) => {
   enriquecidos.forEach((p) => {
     if (!clientesMap.has(p.cliente_id)) clientesMap.set(p.cliente_id, { id: p.cliente_id, nombre: p.cliente_nombre, zona: p.cliente_zona, telefono: p.cliente_telefono, pedidos: [], vendedores: new Set(), unidades: 0, cajas: 0, monto: 0 });
     const c = clientesMap.get(p.cliente_id);
-    c.pedidos.push({ id: p.id, codigo: p.codigo, fecha: p.fecha_entrega, estado: p.estado, vendedor: p.vendedor_nombre, distribuidor: p.distribuidor_nombre, items: p.items_count, unidades: p.unidades, cajas: p.cajas, total: p.total });
+    c.pedidos.push({ id: p.id, codigo: p.codigo, fecha: p.fecha_entrega, estado: p.estado, detalle_venta: p.detalle_venta, vendedor: p.vendedor_nombre, distribuidor: p.distribuidor_nombre, items: p.items_count, unidades: p.unidades, cajas: p.cajas, total: p.total });
     c.vendedores.add(p.vendedor_nombre);
     c.unidades += p.unidades; c.cajas += p.cajas; c.monto += p.total;
   });
@@ -405,13 +457,15 @@ router.get('/manifiesto', (req, res) => {
 router.post('/', allow('ventas', 'preventista', 'distribucion'), (req, res) => {
   const db = load();
   const body = req.body || {};
-  const fecha = body.fecha || new Date().toISOString().slice(0, 10);
+  const fecha = body.fecha || horario.fechaBolivia();
   const vendedorId = Number(body.vendedor_id) || null;
   if (!vendedorId) return res.status(400).json({ error: 'Selecciona el vendedor responsable de la carga.' });
-  const elegibles = pedidosElegibles(db, fecha, vendedorId, body.almacen_id);
+  const elegibles = pedidosElegibles(db, fecha, null, body.almacen_id);
+  asignarVendedoresVT(db, elegibles, vendedorId);
+  const porVendedor = elegibles.filter((p) => p.vendedor_id === vendedorId);
   const pedidos = body.pedidos_ids?.length
-    ? elegibles.filter((p) => body.pedidos_ids.map(Number).includes(p.id))
-    : elegibles;
+    ? porVendedor.filter((p) => body.pedidos_ids.map(Number).includes(p.id))
+    : porVendedor;
   if (!pedidos.length) return res.status(400).json({ error: 'No hay pedidos pendientes para preparar con esos filtros.' });
 
   const vendedor = db.usuarios.find((u) => u.id === vendedorId);
@@ -517,3 +571,4 @@ router.patch('/:id/estado', allow('ventas', 'preventista', 'distribucion'), (req
 });
 
 module.exports = router;
+module.exports._test = { pedidosElegibles, asignarVendedoresVT, esVentaVT, fechaPedido };

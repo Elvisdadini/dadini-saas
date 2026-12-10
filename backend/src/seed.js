@@ -1,6 +1,6 @@
 const bcrypt = require('bcryptjs');
 
-const SEED_VERSION = 24;
+const SEED_VERSION = 25;
 
 function mulberry32(seed) {
   let a = seed;

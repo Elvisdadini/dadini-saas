@@ -243,7 +243,7 @@ export default function PedidoDetalle() {
         <Estado valor={pedido.estado} />
         <Estado valor={pedido.estado_pago} />
         <Badge tone="gray"><Receipt size={11} /> {pedido.forma_pago}</Badge>
-        <Badge tone="gray"><Package size={11} /> {pedido.canal}</Badge>
+        <Estado valor={pedido.canal} label={pedido.detalle_venta} />
         {pedido.documento_entrega && <Badge tone="blue"><Receipt size={11} /> {DOC_LABEL[pedido.documento_entrega] || pedido.documento_entrega}</Badge>}
         {pedido.ruta_codigo && <Badge tone="purple"><Truck size={11} /> {pedido.ruta_codigo}</Badge>}
         {pedido.carga_codigo && <Badge tone="orange"><PackageCheck size={11} /> {pedido.carga_codigo}</Badge>}

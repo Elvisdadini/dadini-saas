@@ -294,6 +294,9 @@ export default function PreparadoCarga() {
                   <div className="split mt-8"><span className="small muted">Cajas a preparar</span><strong>{preview.totales.cajas}</strong></div>
                   <div className="split mt-8"><span className="small muted">Monto en carga</span><strong><Money value={preview.totales.monto} /></strong></div>
                 </div>
+                {preview.totales.pedidos_tienda_virtual > 0 && (
+                  <div className="notice notice-info">Incluye {preview.totales.pedidos_tienda_virtual} pedido(s) de tienda virtual (Venta VT) con vendedor asignado automáticamente.</div>
+                )}
                 <button className="btn btn-primary btn-block" onClick={confirmar} disabled={guardando || !preview.pedidos.length}>
                   {guardando ? 'Cargando camión…' : 'Confirmar carga y generar ruta'} <ArrowRight size={14} />
                 </button>

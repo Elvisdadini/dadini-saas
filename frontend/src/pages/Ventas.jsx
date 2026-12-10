@@ -135,7 +135,7 @@ export default function Ventas() {
                       <td className="cell-strong">{p.codigo}<span className="cell-sub">{p.items_count} unidades · {p.vendedor_nombre.split(' ')[0]}</span></td>
                       <td>{p.cliente_nombre}<span className="cell-sub">{p.cliente_zona} · {p.cliente_tipo}</span></td>
                       <td className="nowrap"><Fecha value={p.created_at} short /><span className="cell-sub">{new Date(p.created_at).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' })}</span></td>
-                      <td><Estado valor={p.canal} /></td>
+                      <td><Estado valor={p.canal} label={p.detalle_venta} /></td>
                       <td className="num cell-strong"><Money value={p.total} /></td>
                       <td className="num"><span className={p.saldo > 0 ? 'text-orange' : 'muted'}>{p.saldo > 0 ? <Money value={p.saldo} /> : '—'}</span></td>
                       <td><Estado valor={p.estado} /></td>
