@@ -96,7 +96,15 @@ router.get('/:id', (req, res) => {
   return res.json({ pedido: pedidoResumen(db, pedido, true), configuracion: db.configuracion.empresa });
 });
 
-router.post('/', requireActividad('vender'), requireHorarioVentas, requirePermiso('ventas.crear'), allow('ventas', 'preventista', 'vendedor_camion'), (req, res) => {
+function requirePreventaAbierta(req, res, next) {
+  if (!['ventas', 'preventista', 'vendedor_camion'].includes(req.user?.rol)) return next();
+  if (horario.vendedorCerrado(load(), req.user.id)) {
+    return res.status(403).json({ error: 'Tu día de preventas/ventas ya fue cerrado por almacén. No puedes registrar más pedidos hasta el próximo día.' });
+  }
+  return next();
+}
+
+router.post('/', requireActividad('vender'), requireHorarioVentas, requirePreventaAbierta, requirePermiso('ventas.crear'), allow('ventas', 'preventista', 'vendedor_camion'), (req, res) => {
   const db = load();
   kardex.sincronizar(db);
   const indices = buildIndices(db);

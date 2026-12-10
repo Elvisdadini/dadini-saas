@@ -32,6 +32,9 @@ export default function PedidosProgramados() {
   const [accion, setAccion] = useState(null);
   const [detalle, setDetalle] = useState(null);
   const [avanceAbierto, setAvanceAbierto] = useState(false);
+  const [cierreOpen, setCierreOpen] = useState(false);
+  const [cierreVendedores, setCierreVendedores] = useState([]);
+  const [vendedoresCierre, setVendedoresCierre] = useState([]);
   const [devoluciones, setDevoluciones] = useState([]);
   const [confirmaciones, setConfirmaciones] = useState([]);
   const [confirmModal, setConfirmModal] = useState(null);
@@ -160,6 +163,14 @@ export default function PedidosProgramados() {
             <button className={`btn ${avanceAbierto ? 'btn-navy' : 'btn-primary'}`} onClick={() => setAvanceAbierto(!avanceAbierto)}>
               <BarChart3 size={14} /> {avanceAbierto ? 'Ocultar avance de ruta' : 'Avance de ruta'}
             </button>
+            <button className="btn btn-primary" onClick={async () => {
+              try {
+                const r = await api.get('/usuarios?rol=preventista&limit=100');
+                setVendedoresCierre(r.usuarios || []);
+                setCierreVendedores([]);
+                setCierreOpen(true);
+              } catch (error) { toast(error.message, 'error'); }
+            }}><CheckCircle2 size={14} /> Cerrar preventas y avisar</button>
             <button className="btn btn-outline" onClick={cargar}><RefreshCcw size={14} /> Actualizar</button>
           </>
         )}
@@ -351,6 +362,32 @@ export default function PedidosProgramados() {
               </div>
             ))}
           </div>
+        </div>
+      </Modal>
+
+      <Modal open={cierreOpen} onClose={() => setCierreOpen(false)} title="Cerrar preventas y avisar a clientes"
+        subtitle="Selecciona los vendedores a cerrar. Si no seleccionas ninguno, se cierra a todos y se avisa a todos los clientes con pedido del día."
+        size="md"
+        footer={<>
+          <button className="btn btn-ghost" onClick={() => setCierreOpen(false)}>Cancelar</button>
+          <button className="btn btn-primary" onClick={async () => {
+            try {
+              const r = await api.post('/configuracion/cerrar-preventas', { vendedor_ids: cierreVendedores });
+              toast.exito('Preventas cerradas', `${r.avisos} cliente(s) avisados por WhatsApp con el detalle de su pedido.`);
+              setCierreOpen(false);
+              await cargar();
+            } catch (error) { toast(error.message, 'error'); }
+          }}>Cerrar y enviar avisos</button>
+        </>}>
+        <div className="form-stack">
+          {vendedoresCierre.map((v) => (
+            <label className="check" key={v.id}>
+              <input type="checkbox" checked={cierreVendedores.includes(v.id)} onChange={(e) => setCierreVendedores((x) => e.target.checked ? [...x, v.id] : x.filter((id) => id !== v.id))} />
+              {v.nombre} {v.ruta_venta ? `· ${v.ruta_venta}` : ''}
+            </label>
+          ))}
+          {!vendedoresCierre.length && <p className="small muted">No hay vendedores activos.</p>}
+          <div className="notice notice-info">Los vendedores cerrados no podrán registrar más pedidos hasta el próximo día.</div>
         </div>
       </Modal>
     </>

@@ -5,6 +5,7 @@ import {
   Tag, Trash2, X,
 } from 'lucide-react';
 import { api } from '../api';
+import { useAuth } from '../auth';
 import { fechaLocalMas, hoyLocal } from '../fechas';
 import { optimizarImagen } from '../imagen';
 import { Badge, EmptyState, Fecha, Modal, PageHeader, SkeletonRows, StatCard, useToast } from '../ui';
@@ -39,6 +40,9 @@ export default function Promociones() {
   const [busy, setBusy] = useState(false);
   const [imagenesPendientes, setImagenesPendientes] = useState([]);
   const [sugerencias, setSugerencias] = useState([]);
+  const [pendientes, setPendientes] = useState([]);
+  const { user } = useAuth();
+  const esDueno = user?.rol === 'dueno';
 
   const cargar = useCallback(async () => {
     setLoading(true);
@@ -47,8 +51,12 @@ export default function Promociones() {
       setData(p);
       setSugerencias(sug.sugerencias || []);
       setCatalogos({ productos: cat.productos || [], categorias: cat.categorias || [], categoriasClientes: cliCat.categorias || [] });
+      if (user?.rol === 'dueno') {
+        const pend = await api.get('/promociones/pendientes');
+        setPendientes(pend.pendientes || []);
+      }
     } catch (error) { toast(error.message, 'error'); } finally { setLoading(false); }
-  }, [toast]);
+  }, [toast, user?.rol]);
 
   useEffect(() => { cargar(); }, [cargar]);
 
@@ -146,6 +154,29 @@ export default function Promociones() {
         )}
       />
 
+      {esDueno && pendientes.length > 0 && (
+        <div className="panel mb-16">
+          <div className="panel-head"><div><h3>Promociones por autorizar</h3><p>Creadas o modificadas por administradores. Aprobación exclusiva del dueño.</p></div><Badge tone="amber">{pendientes.length}</Badge></div>
+          <div className="panel-body">
+            {pendientes.map((p) => (
+              <div className="info-row" key={p.id}>
+                <span><strong>{p.nombre}</strong><small className="cell-sub">{p.tipo_label} · {p.codigo}</small></span>
+                <span className="inline">
+                  <button className="btn btn-primary btn-sm" onClick={async () => {
+                    try { await api.post(`/promociones/${p.id}/autorizar`, { aprobar: true, activa: true, mostrar_tienda: true }); toast('Promoción autorizada y publicada'); await cargar(); }
+                    catch (error) { toast(error.message, 'error'); }
+                  }}>Aprobar y publicar</button>
+                  <button className="btn btn-outline btn-sm" onClick={async () => {
+                    try { await api.post(`/promociones/${p.id}/autorizar`, { aprobar: false }); toast('Promoción rechazada'); await cargar(); }
+                    catch (error) { toast(error.message, 'error'); }
+                  }}>Rechazar</button>
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="stat-grid mb-16" style={{ gridTemplateColumns: 'repeat(4, minmax(0,1fr))' }}>
         <StatCard label="Promociones" value={resumen.total || 0} icon={Tag} tone="blue" hint="Creadas" />
         <StatCard label="Activas" value={resumen.activas || 0} icon={BadgePercent} tone="green" hint="Aplicando ahora" />
@@ -172,14 +203,19 @@ export default function Promociones() {
                     <td><Badge tone="purple">{p.tipo_label}</Badge></td>
                     <td className="nowrap"><Fecha value={p.fecha_inicio} short /> → {p.fecha_fin ? <Fecha value={p.fecha_fin} short /> : 'sin fin'}</td>
                     <td className="num">{p.prioridad}</td>
-                    <td><Badge tone={p.activa ? 'green' : 'gray'}>{p.activa ? 'Activa' : 'Inactiva'}</Badge> {p.mostrar_tienda && <Badge tone="orange">En tienda</Badge>}</td>
+                    <td>
+                      <Badge tone={p.activa ? 'green' : 'gray'}>{p.activa ? 'Activa' : 'Inactiva'}</Badge>
+                      {p.estado_autorizacion === 'pendiente' && <Badge tone="amber">Por autorizar</Badge>}
+                      {p.mostrar_tienda && <Badge tone="orange">En tienda</Badge>}
+                    </td>
                     <td className="actions">
-                      <button className="icon-btn" title={p.mostrar_tienda ? 'Ocultar de la tienda' : 'Mostrar en la tienda'} onClick={async () => {
+                      {esDueno && <button className="icon-btn" title={p.mostrar_tienda ? 'Ocultar de la tienda' : 'Mostrar en la tienda'} onClick={async () => {
                         try { await api.patch(`/promociones/${p.id}/tienda`, { mostrar_tienda: !p.mostrar_tienda }); await cargar(); }
                         catch (error) { toast(error.message, 'error'); }
-                      }}><BadgePercent size={14} /></button>
+                      }}><BadgePercent size={14} /></button>}
                       <button className="icon-btn" title="Editar" onClick={() => abrir(p)}><Pencil size={14} /></button>
-                      <button className="btn btn-soft btn-sm" onClick={() => toggle(p)}>{p.activa ? 'Desactivar' : 'Activar'}</button>
+                      {esDueno && <button className="btn btn-soft btn-sm" onClick={() => toggle(p)}>{p.activa ? 'Desactivar' : 'Activar'}</button>}
+                      {!esDueno && <span className="small muted">Requiere dueño</span>}
                       <button className="icon-btn" title="Eliminar" onClick={() => eliminar(p)}><Trash2 size={14} color="var(--red)" /></button>
                     </td>
                   </tr>

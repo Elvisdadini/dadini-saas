@@ -97,6 +97,26 @@ function esPedidoDeHoy(pedido) {
   return Boolean(pedido?.created_at) && fechaBolivia(pedido.created_at) === fechaBolivia();
 }
 
+// Cierre de preventas por vendedor: si no se entregan IDs se cierra a todos.
+// Los vendedores no incluidos pueden seguir tomando pedidos.
+function cerrarPreventas(db, vendedorIds = null) {
+  if (!db.configuracion.ventas) db.configuracion.ventas = {};
+  const cfg = db.configuracion.ventas;
+  cfg.cierre_preventas = {
+    fecha: fechaBolivia(),
+    todos: vendedorIds === null,
+    vendedor_ids: Array.isArray(vendedorIds) ? vendedorIds.map(Number) : [],
+    cerrado_en: new Date().toISOString(),
+  };
+  return cfg.cierre_preventas;
+}
+
+function vendedorCerrado(db, vendedorId) {
+  const cierre = db.configuracion?.ventas?.cierre_preventas;
+  if (!cierre || cierre.fecha !== fechaBolivia()) return false;
+  return cierre.todos || (cierre.vendedor_ids || []).includes(Number(vendedorId));
+}
+
 function cerrarDia(req) {
   const { cfg, db } = configuracionVentas();
   cfg.fecha_cierre = fechaBolivia();
@@ -115,6 +135,6 @@ function abrirDia(req) {
 
 module.exports = {
   ZONA, partes, fechaBolivia, horaBolivia, configuracionVentas, configuracionHorarios,
-  horarioDelMes, proximoDiaLaboral, estadoVentas,
+  horarioDelMes, proximoDiaLaboral, estadoVentas, cerrarPreventas, vendedorCerrado,
   requireHorarioVentas, esPedidoDeHoy, cerrarDia, abrirDia, VENDEDORES,
 };

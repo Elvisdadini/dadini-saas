@@ -3,6 +3,7 @@ const { load, save } = require('../db');
 const { authRequired, allow, requirePermiso } = require('../auth');
 const { nextId, nextCode, audit, num } = require('../utils');
 const { evaluar } = require('../promociones');
+const { avisarDuenos } = require('../avisos-app');
 
 const router = express.Router();
 router.use(authRequired);
@@ -39,7 +40,9 @@ router.get('/sugerencias-vencimientos', (req, res) => {
 router.get('/', (req, res) => {
   const db = load();
   const { tipo, estado, search } = req.query;
-  let promos = require('../alcance').filtrar(req, db.promociones, ['usuario_id']).map(resumen);
+  const sucursalId = Number(req.sucursal_id || req.user.sucursal_id || 1);
+  let promos = require('../alcance').filtrar(req, db.promociones, ['usuario_id'])
+    .filter((p) => Number(p.sucursal_id || 1) === sucursalId).map(resumen);
   if (tipo && tipo !== 'todas') promos = promos.filter((p) => p.tipo === tipo);
   if (estado === 'activas') promos = promos.filter((p) => p.activa);
   if (estado === 'inactivas') promos = promos.filter((p) => !p.activa);
@@ -47,9 +50,9 @@ router.get('/', (req, res) => {
   return res.json({
     promociones: promos.sort((a, b) => num(b.prioridad) - num(a.prioridad)),
     resumen: {
-      total: db.promociones.length,
-      activas: db.promociones.filter((p) => p.activa).length,
-      por_tipo: ['volumen', 'bonificacion', '2x1', 'mixto'].map((t) => ({ tipo: t, total: db.promociones.filter((p) => p.tipo === t).length })),
+      total: promos.length,
+      activas: promos.filter((p) => p.activa).length,
+      por_tipo: ['volumen', 'bonificacion', '2x1', 'mixto'].map((t) => ({ tipo: t, total: promos.filter((p) => p.tipo === t).length })),
     },
   });
 });
@@ -114,15 +117,22 @@ router.post('/', requirePermiso('promociones.crear'), allow('admin', 'ventas', '
   try { await procesarImagenes(datos); }
   catch (error) { return res.status(400).json({ error: error.message }); }
   const ahora = new Date().toISOString();
+  const esDueno = req.user.rol === 'dueno';
   const promo = {
     id: nextId(db.promociones),
     codigo: nextCode(db.promociones, 'codigo', 'PROM', 1),
     ...datos,
+    activa: esDueno ? datos.activa : false,
+    estado_autorizacion: esDueno ? 'aprobada' : 'pendiente',
+    solicitado_por: esDueno ? null : req.user.id,
     usuario_id: req.user.id,
     created_at: ahora,
     updated_at: ahora,
   };
   db.promociones.push(promo);
+  if (!esDueno) {
+    avisarDuenos(db, 'Promoción pendiente de autorización', `${promo.nombre} · solicitada por ${req.user.nombre}. Revisa y autoriza antes de activarla.`, '/inventario/promociones');
+  }
   audit(db, req, 'Promoción creada', 'Inventario', `${promo.codigo} · ${promo.nombre}`);
   save();
   return res.status(201).json({ promocion: resumen(promo) });
@@ -135,7 +145,17 @@ router.put('/:id', requirePermiso('promociones.editar'), allow('admin', 'ventas'
   const datos = normalizar(req.body || {});
   try { await procesarImagenes(datos, promo.imagenes || []); }
   catch (error) { return res.status(400).json({ error: error.message }); }
+  const esDueno = req.user.rol === 'dueno';
   Object.assign(promo, datos, { updated_at: new Date().toISOString() });
+  if (!esDueno) {
+    promo.activa = false;
+    promo.estado_autorizacion = 'pendiente';
+    promo.solicitado_por = req.user.id;
+    avisarDuenos(db, 'Promoción pendiente de autorización', `${promo.nombre} · modificada por ${req.user.nombre}. Requiere autorización del dueño.`, '/inventario/promociones');
+  } else {
+    promo.estado_autorizacion = 'aprobada';
+    promo.solicitado_por = null;
+  }
   audit(db, req, 'Promoción actualizada', 'Inventario', promo.nombre);
   save();
   return res.json({ promocion: resumen(promo) });
@@ -145,6 +165,7 @@ router.patch('/:id/tienda', requirePermiso('promociones.editar'), allow('admin',
   const db = load();
   const promo = db.promociones.find((p) => p.id === Number(req.params.id));
   if (!promo) return res.status(404).json({ error: 'Promoción no encontrada.' });
+  if (req.user.rol !== 'dueno') return res.status(403).json({ error: 'Solo el dueño puede mostrar promociones en la tienda. Solicita su autorización.' });
   promo.mostrar_tienda = Boolean(req.body?.mostrar_tienda);
   promo.updated_at = new Date().toISOString();
   audit(db, req, 'Promoción en tienda virtual', 'Inventario', `${promo.nombre} · ${promo.mostrar_tienda ? 'visible' : 'oculta'}`);
@@ -156,6 +177,7 @@ router.patch('/:id/estado', requirePermiso('promociones.editar'), allow('admin',
   const db = load();
   const promo = db.promociones.find((p) => p.id === Number(req.params.id));
   if (!promo) return res.status(404).json({ error: 'Promoción no encontrada.' });
+  if (req.user.rol !== 'dueno') return res.status(403).json({ error: 'Solo el dueño puede activar promociones. Envía la solicitud para autorización.' });
   promo.activa = Boolean(req.body?.activa);
   promo.updated_at = new Date().toISOString();
   save();
@@ -172,6 +194,36 @@ router.delete('/:id', requirePermiso('promociones.eliminar'), allow('admin', 'al
   audit(db, req, 'Promoción eliminada', 'Inventario', promo.nombre);
   save();
   return res.json({ ok: true });
+});
+
+// El dueño autoriza o rechaza las promociones propuestas por los administradores.
+router.get('/pendientes', (req, res) => {
+  if (req.user.rol !== 'dueno') return res.status(403).json({ error: 'Solo el dueño puede ver las solicitudes.' });
+  const db = load();
+  return res.json({ pendientes: (db.promociones || []).filter((p) => p.estado_autorizacion === 'pendiente').map(resumen) });
+});
+
+router.post('/:id/autorizar', (req, res) => {
+  if (req.user.rol !== 'dueno') return res.status(403).json({ error: 'Solo el dueño puede autorizar promociones.' });
+  const db = load();
+  const promo = db.promociones.find((p) => p.id === Number(req.params.id));
+  if (!promo) return res.status(404).json({ error: 'Promoción no encontrada.' });
+  const aprobar = req.body?.aprobar !== false;
+  promo.estado_autorizacion = aprobar ? 'aprobada' : 'rechazada';
+  promo.activa = aprobar && req.body?.activa !== false;
+  promo.mostrar_tienda = aprobar && req.body?.mostrar_tienda === true;
+  promo.solicitado_por = null;
+  promo.autorizado_por = req.user.id;
+  promo.autorizado_en = new Date().toISOString();
+  promo.updated_at = promo.autorizado_en;
+  if (aprobar) {
+    require('../avisos-app').avisarEquipo(db, req.user.sucursal_id || 1, 'Promoción habilitada',
+      `${promo.nombre} ya está vigente${promo.mostrar_tienda ? ' en la tienda virtual' : ''}. Reinicia la app para verla.`,
+      '/inventario/promociones');
+  }
+  audit(db, req, aprobar ? 'Promoción autorizada' : 'Promoción rechazada', 'Inventario', promo.nombre);
+  save();
+  return res.json({ ok: true, promocion: resumen(promo) });
 });
 
 module.exports = router;

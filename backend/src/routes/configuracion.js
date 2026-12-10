@@ -145,6 +145,11 @@ router.put('/panel-dueno', soloDueno, (req, res) => {
     ['nombre', 'precio', 'ciclo', 'vence', 'estado'].forEach((c) => { if (plan[c] !== undefined) db.configuracion.plan[c] = plan[c]; });
     ['usuarios_incluidos', 'almacenes_incluidos'].forEach((c) => { if (plan[c] !== undefined) db.configuracion.plan[c] = num(plan[c]); });
   }
+  if (descuentos_globales) {
+    require('../avisos-app').avisarEquipo(db, req.user.sucursal_id || 1, 'Descuentos actualizados',
+      'Los descuentos globales cambiaron. Reinicia la app para ver los nuevos valores.',
+      '/configuracion/panel-dueno');
+  }
   audit(db, req, 'Panel del dueño actualizado', 'Sistema', 'Planes, descuentos, cobranza y landing');
   save();
   return res.json({ ok: true, configuracion: db.configuracion });
@@ -156,6 +161,57 @@ router.get('/sucursal-pin', (req, res) => {
     ? Number(req.query.sucursal_id) : Number(req.user.sucursal_id || 1);
   const sucursal = (db.sucursales || []).find((s) => Number(s.id) === destino);
   return res.json({ sucursal_id: destino, pin: sucursal?.pin || '1234' });
+});
+
+// Almacén cierra el día de preventas (todos o vendedores elegidos) y avisa
+// a cada cliente con pedido, con el detalle de productos y total.
+router.post('/cerrar-preventas', allow('admin', 'dueno', 'almacen', 'supervisor'), (req, res) => {
+  const db = load();
+  const ids = Array.isArray(req.body?.vendedor_ids) && req.body.vendedor_ids.length
+    ? req.body.vendedor_ids.map(Number) : null;
+  const cierre = require('../horario').cerrarPreventas(db, ids);
+  const sucursalId = Number(req.user.sucursal_id || 1);
+  const pedidos = (db.pedidos || []).filter((p) => p.estado !== 'cancelado'
+    && Number(p.sucursal_id || 1) === sucursalId
+    && require('../horario').esPedidoDeHoy(p)
+    && (!ids || ids.includes(Number(p.vendedor_id || p.usuario_id))));
+  const porCliente = new Map();
+  pedidos.forEach((p) => {
+    if (!porCliente.has(p.cliente_id)) porCliente.set(p.cliente_id, []);
+    porCliente.get(p.cliente_id).push(p);
+  });
+  const avisos = require('../avisos-app');
+  const links = require('../whatsapp-links');
+  const { nextId } = require('../utils');
+  let enviados = 0;
+  porCliente.forEach((lista, clienteId) => {
+    const cliente = (db.clientes || []).find((c) => c.id === Number(clienteId));
+    if (!cliente) return;
+    const telefono = String(pedidos[0]?.whatsapp_cliente || cliente.whatsapp || cliente.telefono || '');
+    if (!telefono) return;
+    const detalle = lista.flatMap((p) => (p.items || []).map((i) =>
+      `• ${i.nombre || 'Producto'} · ${i.cantidad} ${p.presentacion || i.unidad || 'unidad'}`)).join('\n');
+    const total = lista.reduce((s, p) => s + Number(p.total || 0), 0);
+    const mensaje = [
+      `Hola ${cliente.nombre}, tu pedido fue confirmado para entrega mañana.`,
+      detalle,
+      `Total: Bs ${total.toFixed(2)}`,
+      'Te avisaremos cuando el distribuidor esté en camino.',
+    ].join('\n');
+    db.mensajes_whatsapp.unshift({
+      id: nextId(db.mensajes_whatsapp), tipo: 'pedido', cliente_id: cliente.id,
+      pedido_id: lista[0]?.id || null, telefono: links.soloDigitos(telefono), mensaje,
+      referencia: `Cierre de preventas · ${require('../horario').fechaBolivia()}`, monto: Number(total.toFixed(2)),
+      estado: 'generado', latitud: null, longitud: null, usuario_id: req.user.id,
+      fecha: new Date().toISOString(), created_at: new Date().toISOString(),
+      url: links.urlDe(telefono, mensaje),
+    });
+    enviados += 1;
+  });
+  avisos.avisarEquipo(db, sucursalId, 'Preventas cerradas', `${enviados} cliente(s) avisados por WhatsApp · ${ids ? `${ids.length} vendedor(es)` : 'todos los vendedores'}.`, '/distribucion/programados');
+  audit(db, req, 'Día de preventas cerrado', 'Ventas', `${enviados} avisos`);
+  save();
+  return res.json({ ok: true, cierre, avisos: enviados, pedidos: pedidos.length });
 });
 
 router.get('/sucursal-horarios', (req, res) => {

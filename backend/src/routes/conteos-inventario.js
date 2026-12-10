@@ -237,6 +237,9 @@ router.patch('/:id/finalizar', (req, res) => {
   conteo.finalizado_en = new Date().toISOString();
   conteo.notas_finales = req.body?.notas || '';
   audit(db, req, 'Conteo finalizado', 'Inventario', `${conteo.codigo} · ${r.estadisticas.con_diferencia} diferencias${req.body?.ajustar_stock ? ' · stock ajustado' : ''}`);
+  require('../avisos-app').avisarEquipo(db, req.user.sucursal_id || 1, 'Conteo de inventario finalizado',
+    `${conteo.codigo} cerrado. Reinicia la app para actualizar stock y productos.`,
+    '/inventario/conteo');
   save();
   return res.json({ conteo: resumen(db, conteo) });
 });

@@ -46,6 +46,7 @@ export default function Catalogo() {
   const [promociones, setPromociones] = useState([]);
   const [renombrar, setRenombrar] = useState(null);
   const [nombreNuevo, setNombreNuevo] = useState('');
+  const [tiendaUrl, setTiendaUrl] = useState('');
   const [eliminarCatalogo, setEliminarCatalogo] = useState(null);
 
   const cargar = useCallback(async () => {
@@ -60,6 +61,13 @@ export default function Catalogo() {
   }, [toast]);
 
   useEffect(() => { cargar(); }, [cargar]);
+
+  useEffect(() => {
+    api.get('/empresas-publicas').then((r) => {
+      const empresa = (r.empresas || []).find((e) => Number(e.id) === Number(user?.sucursal_id || 1));
+      if (empresa?.slug) setTiendaUrl(`${window.location.origin}/${empresa.slug}`);
+    }).catch(() => {});
+  }, [user?.sucursal_id]);
 
   const seleccionados = productos.filter((p) => opciones.categoria === 'todas' || p.categoria === opciones.categoria);
   const porHoja = opciones.con_imagenes ? LIMITE_IMG : LIMITE_TEXTO;
@@ -85,6 +93,7 @@ export default function Catalogo() {
         doc.setFontSize(9);
         doc.setFont('helvetica', 'normal');
         doc.text(`${new Date().toLocaleDateString('es-BO')} · Página ${pagina + 1} de ${paginas}`, 24, 42);
+        if (tiendaUrl) doc.text(`Haz tu pedido en: ${tiendaUrl}`, 24, 50);
 
         const bloque = promociones.slice(pagina * porPagina, (pagina + 1) * porPagina);
         for (let i = 0; i < bloque.length; i++) {
@@ -156,6 +165,7 @@ export default function Catalogo() {
         doc.setFontSize(9);
         doc.setFont('helvetica', 'normal');
         doc.text(`Cochabamba, Bolivia · ${new Date().toLocaleDateString('es-BO')} · Página ${pagina + 1} de ${paginas}`, margen, 42);
+        if (tiendaUrl) doc.text(`Haz tu pedido en: ${tiendaUrl}`, margen, 50);
 
         const bloque = seleccionados.slice(pagina * porHoja, (pagina + 1) * porHoja);
         const imagenes = opciones.con_imagenes ? await Promise.all(bloque.map((p) => (p.imagen_url ? aJpeg(p.imagen_url) : null))) : [];

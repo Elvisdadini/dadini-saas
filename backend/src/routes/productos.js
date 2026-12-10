@@ -4,6 +4,7 @@ const { authRequired, allow, requirePermiso } = require('../auth');
 const { nextId, audit, num, round2, matches, paginar } = require('../utils');
 const { productoResumen, stockEn, stockDe } = require('../services');
 const { buildIndices } = require('../indexes');
+const { avisarEquipo } = require('../avisos-app');
 const kardex = require('../kardex');
 
 const router = express.Router();
@@ -139,6 +140,9 @@ router.post('/', requirePermiso('inventario.crear'), allow('almacen'), (req, res
     });
   }
   audit(db, req, 'Producto creado', 'Inventario', `${producto.nombre} (${producto.sku})`);
+  avisarEquipo(db, req.user.sucursal_id || 1, 'Nuevo producto o presentación',
+    `${producto.nombre} (${producto.sku}) ya está disponible. Reinicia la app para actualizar el catálogo.`,
+    '/inventario');
   save();
   return res.status(201).json({ producto: productoResumen(db, producto) });
 });
@@ -273,6 +277,9 @@ router.post('/precios-masivos', allow('almacen', 'admin', 'dueno'), (req, res) =
   if (actualizados.length) {
     audit(db, req, 'Precios actualizados masivamente', 'Inventario',
       `${actualizados.length} productos · ${errores.length} errores`);
+    avisarEquipo(db, req.user.sucursal_id || 1, 'Ajuste de precios aplicado',
+      `${actualizados.length} producto(s) con precios nuevos. Reinicia la app para ver los cambios.`,
+      '/inventario/precios');
     save();
   }
   return res.status(200).json({
