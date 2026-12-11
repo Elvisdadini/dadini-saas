@@ -68,7 +68,7 @@ app.get('/api/health', (req, res) => {
     ok: true,
     servicio: 'DADINI SaaS API',
     version: '1.0.0',
-    despliegue: 'v10.56',
+    despliegue: 'v10.57',
     base: base(),
     motor: motor(),
     pedidos: db.pedidos.length,

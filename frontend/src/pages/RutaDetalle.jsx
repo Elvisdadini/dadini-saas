@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  ArrowDown, ArrowLeft, ArrowUp, Check, CheckCircle2, Clock3, Crosshair, Flag, MapPin, MessageCircle, Minus, Navigation, Package,
+  ArrowDown, ArrowLeft, ArrowUp, Bell, Check, CheckCircle2, Clock3, Crosshair, Flag, MapPin, MessageCircle, Minus, Navigation, Package,
   Phone, Plus, Printer, Receipt, Route as RouteIcon, Send, Trash2, Truck, Undo2, X, XCircle,
 } from 'lucide-react';
 import { api } from '../api';
@@ -120,8 +120,10 @@ export default function RutaDetalle() {
       const path = destino === 'clientes' ? 'avisar-clientes' : 'avisar-vendedores';
       const r = await api.post(`/rutas/${id}/${path}`, {});
       setAvisosWhatsapp({ destino, ...r });
-      toast.exito(destino === 'clientes' ? 'Clientes avisados' : 'Vendedores avisados',
-        `${r.envios.length} mensaje(s) preparado(s) y registrado(s).`);
+      toast.exito(destino === 'clientes' ? 'Clientes avisados' : 'Vendedores notificados en la app',
+        destino === 'clientes'
+          ? `${r.envios.length} mensaje(s) preparado(s) y registrado(s).`
+          : `${r.avisos?.length || 0} notificación(es) enviada(s) con el detalle de cada vendedor.`);
     } catch (error) { toast(error.message, 'error'); } finally { setAvisando(false); }
   };
 
@@ -332,7 +334,7 @@ export default function RutaDetalle() {
             {puedeAvisar && ruta.total_paradas > 0 && (
               <>
                 <button className="btn btn-green" onClick={() => enviarAvisos('clientes')} disabled={avisando}><MessageCircle size={14} /> Avisar clientes</button>
-                <button className="btn btn-soft" onClick={() => enviarAvisos('vendedores')} disabled={avisando}><MessageCircle size={14} /> Avisar vendedores</button>
+                <button className="btn btn-soft" onClick={() => enviarAvisos('vendedores')} disabled={avisando}><Bell size={14} /> Notificar vendedores</button>
               </>
             )}
             {puedeEditar && ruta.estado === 'programada' && <button className="btn btn-soft" onClick={optimizar} disabled={busy}><RouteIcon size={14} /> Optimizar por distancia</button>}
@@ -691,24 +693,49 @@ export default function RutaDetalle() {
       </Modal>
 
       <Modal open={Boolean(avisosWhatsapp)} onClose={() => setAvisosWhatsapp(null)}
-        title={avisosWhatsapp?.destino === 'clientes' ? 'Avisos a clientes' : 'Avisos a vendedores'}
-        subtitle="Mensajes registrados en la trazabilidad de WhatsApp. Ábrelos para enviarlos desde tu WhatsApp."
+        title={avisosWhatsapp?.destino === 'clientes' ? 'Avisos a clientes' : 'Notificaciones a vendedores'}
+        subtitle={avisosWhatsapp?.destino === 'clientes'
+          ? 'Mensajes registrados en la trazabilidad de WhatsApp. Ábrelos para enviarlos desde tu WhatsApp.'
+          : 'Cada vendedor recibió en la app solo el detalle de sus pedidos, clientes y monto.'}
         size="lg"
-        footer={(
+        footer={avisosWhatsapp?.destino === 'clientes' ? (
           <>
             <button className="btn btn-ghost" onClick={() => setAvisosWhatsapp(null)}>Cerrar</button>
             <button className="btn btn-green" onClick={abrirChats} disabled={!avisosWhatsapp?.envios?.length}><Send size={14} /> Abrir todos los chats</button>
           </>
-        )}>
+        ) : <button className="btn btn-primary" onClick={() => setAvisosWhatsapp(null)}>Cerrar</button>}>
         <div className="form-stack">
-          <div className="notice notice-info">{avisosWhatsapp?.envios?.length || 0} mensaje(s) listo(s){avisosWhatsapp?.omitidos?.length ? ` · Sin WhatsApp: ${avisosWhatsapp.omitidos.join(', ')}` : ''}</div>
-          {(avisosWhatsapp?.envios || []).map((envio) => (
-            <div className="split" key={envio.id}>
-              <span><strong>{envio.nombre}</strong> <span className="small muted">{envio.telefono}</span></span>
-              <button className="btn btn-green btn-sm" onClick={() => window.open(envio.url, '_blank', 'noopener,noreferrer')}><MessageCircle size={13} /> Abrir chat</button>
-            </div>
-          ))}
-          {!avisosWhatsapp?.envios?.length && <p className="small muted">No hay destinatarios con WhatsApp registrado en esta ruta.</p>}
+          {avisosWhatsapp?.destino === 'clientes' ? (
+            <>
+              <div className="notice notice-info">{avisosWhatsapp?.envios?.length || 0} mensaje(s) listo(s){avisosWhatsapp?.omitidos?.length ? ` · Sin WhatsApp: ${avisosWhatsapp.omitidos.join(', ')}` : ''}</div>
+              {(avisosWhatsapp?.envios || []).map((envio) => (
+                <div className="split" key={envio.id}>
+                  <span><strong>{envio.nombre}</strong> <span className="small muted">{envio.telefono}</span></span>
+                  <button className="btn btn-green btn-sm" onClick={() => window.open(envio.url, '_blank', 'noopener,noreferrer')}><MessageCircle size={13} /> Abrir chat</button>
+                </div>
+              ))}
+              {!avisosWhatsapp?.envios?.length && <p className="small muted">No hay destinatarios con WhatsApp registrado en esta ruta.</p>}
+            </>
+          ) : (
+            <>
+              <div className="notice notice-info">{avisosWhatsapp?.avisos?.length || 0} notificación(es) enviada(s) a la app. Cada una corresponde solo al vendedor indicado.</div>
+              {(avisosWhatsapp?.avisos || []).map((aviso) => (
+                <div className="info-row" key={aviso.id}>
+                  <span>
+                    <strong>{aviso.nombre}</strong>
+                    <small className="cell-sub">{aviso.detalle}</small>
+                  </span>
+                  <span className="inline">
+                    <Badge tone="blue">{aviso.pedidos} pedidos</Badge>
+                    <Badge tone="orange">{aviso.clientes} clientes</Badge>
+                    <Badge tone="green">Bs {Number(aviso.monto || 0).toFixed(2)}</Badge>
+                    <button className="btn btn-soft btn-sm" onClick={() => navigate(aviso.ruta || `/rutas/${id}`)}>Ver ruta</button>
+                  </span>
+                </div>
+              ))}
+              {!avisosWhatsapp?.avisos?.length && <p className="small muted">No hay vendedores asignados a los pedidos de esta ruta.</p>}
+            </>
+          )}
         </div>
       </Modal>
 

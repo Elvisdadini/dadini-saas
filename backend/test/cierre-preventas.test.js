@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { cerrarPreventas, vendedorCerrado, fechaBolivia } = require('../src/horario');
-const { avisarEquipo, avisarDuenos } = require('../src/avisos-app');
+const { avisar, avisarEquipo, avisarDuenos } = require('../src/avisos-app');
 
 function base() {
   return {
@@ -50,4 +50,23 @@ test('los avisos internos llegan solo al equipo de la empresa', () => {
   assert.ok(db.notificaciones.every((x) => x.ruta === '/distribucion/programados'));
   assert.ok(db.notificaciones.every((x) => x.leida === false));
   assert.equal(avisarDuenos(db, 'Promoción pendiente', 'Autorízala', '/inventario/promociones'), 1);
+});
+
+test('la notificación interna guarda el detalle propio de cada vendedor', () => {
+  const db = base();
+  const nota = avisar(db, {
+    titulo: 'Tus pedidos los lleva Juan',
+    detalle: '10 pedidos · 8 clientes · Total Bs 2500.00',
+    ruta: '/rutas/8',
+    usuario_id: 2,
+    sucursal_id: 1,
+    tipo: 'ruta',
+    extra: { pedidos: 10, clientes: 8, monto: 2500, distribuidor_nombre: 'Juan Perez' },
+  });
+  assert.equal(nota.usuario_id, 2);
+  assert.equal(nota.sucursal_id, 1);
+  assert.equal(nota.pedidos, 10);
+  assert.equal(nota.clientes, 8);
+  assert.equal(nota.monto, 2500);
+  assert.equal(nota.distribuidor_nombre, 'Juan Perez');
 });

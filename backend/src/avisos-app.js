@@ -3,11 +3,13 @@ const { nextId } = require('./utils');
 
 const EQUIPO = ['admin', 'dueno', 'supervisor', 'ventas', 'preventista', 'vendedor_camion', 'almacen', 'distribucion', 'cobranzas'];
 
-function avisar(db, { titulo, detalle = '', tipo = 'sistema', ruta = '/dashboard', usuario_id = null, sucursal_id = 1 }) {
+function avisar(db, opciones = {}) {
+  const { titulo, detalle = '', tipo = 'sistema', ruta = '/dashboard', usuario_id = null, sucursal_id = 1, extra = null } = opciones;
   if (!Array.isArray(db.notificaciones)) db.notificaciones = [];
   const nota = {
     id: nextId(db.notificaciones), tipo, titulo, detalle, ruta,
     leida: false, fecha: new Date().toISOString(), usuario_id, sucursal_id,
+    ...(extra && typeof extra === 'object' ? extra : {}),
   };
   db.notificaciones.unshift(nota);
   return nota;

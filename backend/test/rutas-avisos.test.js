@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { datosRuta, pedidosDeRuta, mensajeCliente, mensajeVendedor } = require('../src/routes/rutas')._test;
+const { datosRuta, pedidosDeRuta, mensajeCliente, detalleVendedor } = require('../src/routes/rutas')._test;
 
 function base() {
   const pedido = {
@@ -30,20 +30,23 @@ function base() {
   };
 }
 
-test('el aviso incluye el distribuidor, placa y modelo', () => {
+test('el detalle del distribuidor incluye nombre, celular, placa y modelo', () => {
   const { db, ruta } = base();
-  const { transportista } = datosRuta(db, ruta);
-  assert.match(transportista, /Juan Perez/);
-  assert.match(transportista, /59176543210/);
-  assert.match(transportista, /ABC123/);
+  const { distribuidor, transportista } = datosRuta(db, ruta);
+  assert.match(distribuidor, /Juan Perez/);
+  assert.match(distribuidor, /59176543210/);
+  assert.match(distribuidor, /ABC123/);
   assert.match(transportista, /Toyota Hilux/);
 });
 
-test('solo se avisan las paradas vigentes, en orden', () => {
+test('solo se notifican las paradas vigentes, en orden y de la empresa de la ruta', () => {
   const { db, ruta } = base();
+  const ajeno = { ...db.pedidos[0], id: 33, codigo: 'VTA-1033', sucursal_id: 2 };
+  db.pedidos.push(ajeno);
+  ruta.sucursal_id = 1;
+  ruta.paradas.push({ pedido_id: 33, orden: 3 });
   const pedidos = pedidosDeRuta(db, ruta);
-  assert.equal(pedidos.length, 1);
-  assert.equal(pedidos[0].codigo, 'VTA-1031');
+  assert.deepEqual(pedidos.map((p) => p.codigo), ['VTA-1031']);
 });
 
 test('el mensaje al cliente lleva el detalle, total y transportista', () => {
@@ -58,26 +61,41 @@ test('el mensaje al cliente lleva el detalle, total y transportista', () => {
   assert.match(texto, /ABC123/);
 });
 
-test('los avisos de ruta ignoran pedidos y vendedores de otra empresa', () => {
+test('cada vendedor recibe solo su cantidad de pedidos, clientes y monto', () => {
   const { db, ruta } = base();
-  const ajeno = { ...db.pedidos[0], id: 33, codigo: 'VTA-1033', sucursal_id: 2, vendedor_id: 8 };
-  db.pedidos.push(ajeno);
-  db.usuarios.push({ id: 8, nombre: 'Vendedor ajeno', rol: 'ventas', activo: true, sucursal_id: 2, whatsapp: '59170000000' });
-  ruta.sucursal_id = 1;
-  ruta.paradas.push({ pedido_id: 33, orden: 3 });
-  assert.deepEqual(pedidosDeRuta(db, ruta).map((p) => p.codigo), ['VTA-1031']);
-  const { transportista } = datosRuta(db, ruta);
-  const texto = mensajeVendedor(db.usuarios[0], [db.pedidos[0]], ruta, transportista);
-  assert.doesNotMatch(texto, /Vendedor ajeno/);
+  const { distribuidor } = datosRuta(db, ruta);
+  const karen = Array.from({ length: 10 }, (_, i) => ({
+    id: 100 + i, codigo: `VTA-${1100 + i}`, cliente_id: 100 + i, total: 250,
+  }));
+  const juan = Array.from({ length: 5 }, (_, i) => ({
+    id: 200 + i, codigo: `VTA-${1200 + i}`, cliente_id: 200 + i, total: 100,
+  }));
+  const a = detalleVendedor(karen, ruta, distribuidor);
+  const b = detalleVendedor(juan, ruta, distribuidor);
+  assert.equal(a.pedidos, 10);
+  assert.equal(a.clientes, 10);
+  assert.equal(a.monto, 2500);
+  assert.equal(b.pedidos, 5);
+  assert.equal(b.clientes, 5);
+  assert.equal(b.monto, 500);
+  assert.match(a.texto, /Total Bs 2500\.00/);
+  assert.match(b.texto, /Total Bs 500\.00/);
+  assert.match(a.texto, /10 pedido\(s\) · 10 cliente\(s\)/);
+  assert.match(b.texto, /5 pedido\(s\) · 5 cliente\(s\)/);
+  assert.match(a.texto, /Juan Perez/);
+  assert.match(a.texto, /ABC123/);
+  assert.doesNotMatch(a.texto, /VTA-1200/);
 });
 
-test('el mensaje al vendedor lista sus pedidos y el distribuidor', () => {
-  const { db, ruta, pedido } = base();
-  const { transportista } = datosRuta(db, ruta);
-  const texto = mensajeVendedor(db.usuarios[0], [pedido], ruta, transportista);
-  assert.match(texto, /Karen Fernandez/);
-  assert.match(texto, /RUT-001/);
-  assert.match(texto, /VTA-1031 · Lidia Vargas/);
-  assert.match(texto, /Juan Perez/);
-  assert.match(texto, /ABC123/);
+test('el detalle cuenta clientes únicos aunque un cliente tenga varios pedidos', () => {
+  const { ruta } = base();
+  const pedidos = [
+    { id: 1, cliente_id: 9, total: 100 },
+    { id: 2, cliente_id: 9, total: 200 },
+    { id: 3, cliente_id: 10, total: 300 },
+  ];
+  const resumen = detalleVendedor(pedidos, ruta, 'Juan Perez');
+  assert.equal(resumen.pedidos, 3);
+  assert.equal(resumen.clientes, 2);
+  assert.equal(resumen.monto, 600);
 });

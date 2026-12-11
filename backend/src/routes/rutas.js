@@ -256,8 +256,11 @@ function datosRuta(db, ruta) {
   const mismoTenant = (fila) => Number(fila?.sucursal_id || 1) === sucursalId;
   const repartidor = (db.repartidores || []).find((r) => r.id === Number(ruta.repartidor_id) && mismoTenant(r));
   const vehiculo = (db.vehiculos || []).find((v) => v.id === Number(ruta.vehiculo_id) && mismoTenant(v));
-  const transportista = `${repartidor?.nombre || 'el distribuidor'}${repartidor?.whatsapp || repartidor?.telefono ? ` (${repartidor.whatsapp || repartidor.telefono})` : ''} en ${vehiculo ? `${vehiculo.placa} ${vehiculo.marca || ''} ${vehiculo.modelo || ''}`.trim() : 'el vehículo asignado'}`;
-  return { repartidor, vehiculo, transportista };
+  const telefono = repartidor?.whatsapp || repartidor?.telefono || '';
+  const movil = vehiculo ? `${vehiculo.placa} ${vehiculo.marca || ''} ${vehiculo.modelo || ''}`.trim() : '';
+  const distribuidor = `${repartidor?.nombre || 'Sin asignar'}${telefono ? ` (${telefono})` : ''}${movil ? ` · ${movil}` : ''}`;
+  const transportista = `${distribuidor} en ${movil || 'el vehículo asignado'}`;
+  return { repartidor, vehiculo, distribuidor, transportista };
 }
 
 function pedidosDeRuta(db, ruta) {
@@ -284,14 +287,17 @@ function mensajeCliente(db, pedido, ruta, transportista) {
   ].filter(Boolean).join('\n');
 }
 
-function mensajeVendedor(vendedor, pedidos, ruta, transportista) {
-  const detalle = pedidos.map((p) =>
-    `• ${p.codigo} · ${p.cliente_nombre} · Bs ${round2(p.total || 0).toFixed(2)}`).join('\n');
-  return [
-    `Hola ${vendedor.nombre}, tus pedidos de la ruta ${ruta.codigo} los lleva ${transportista}.`,
-    detalle,
-    `Entrega programada: ${ruta.fecha}. Sigue el estado en la app.`,
-  ].join('\n');
+// Detalle que ve cada vendedor dentro de la app: solo sus cifras y su
+// distribuidor. Nunca se mezclan pedidos de otros vendedores ni de otra empresa.
+function detalleVendedor(pedidos, ruta, distribuidor) {
+  const clientes = new Set(pedidos.map((p) => p.cliente_id)).size;
+  const monto = round2(pedidos.reduce((suma, p) => suma + Number(p.total || 0), 0));
+  return {
+    clientes,
+    monto,
+    pedidos: pedidos.length,
+    texto: `Distribuidor: ${distribuidor}. ${pedidos.length} pedido(s) · ${clientes} cliente(s) · Total Bs ${monto.toFixed(2)}. Entrega ${ruta.fecha}. Revisa el detalle en la app.`,
+  };
 }
 
 function registrarWhatsapp(db, opciones) {
@@ -349,45 +355,51 @@ router.post('/:id/avisar-clientes', allow('admin', 'dueno', 'supervisor', 'almac
   return res.json({ envios, omitidos });
 });
 
-// Aviso a cada vendedor con los pedidos de su ruta y el distribuidor asignado.
+// Notificación interna (app/sistema), una por vendedor. Cada aviso contiene
+// solo los pedidos de ese vendedor: distribuidor, clientes y monto total.
 router.post('/:id/avisar-vendedores', allow('admin', 'dueno', 'supervisor', 'almacen', 'ventas', 'preventista', 'distribucion'), (req, res) => {
   const db = load();
   const ruta = db.rutas.find((r) => r.id === Number(req.params.id));
   if (!ruta) return res.status(404).json({ error: 'Ruta no encontrada.' });
   if (!puedeAvisarRuta(req, ruta)) return res.status(403).json({ error: 'No tienes acceso a esta ruta.' });
-  const { transportista } = datosRuta(db, ruta);
+  const { distribuidor, repartidor } = datosRuta(db, ruta);
   const porVendedor = new Map();
   pedidosDeRuta(db, ruta).forEach((pedido) => {
     if (!pedido.vendedor_id) return;
     if (!porVendedor.has(Number(pedido.vendedor_id))) porVendedor.set(Number(pedido.vendedor_id), []);
     porVendedor.get(Number(pedido.vendedor_id)).push(pedido);
   });
-  const envios = [];
-  const omitidos = [];
+  const avisosEnviados = [];
   porVendedor.forEach((pedidos, vendedorId) => {
     const vendedor = (db.usuarios || []).find((u) => u.id === vendedorId
       && Number(u.sucursal_id || 1) === Number(ruta.sucursal_id || 1));
     if (!vendedor) return;
-    const telefono = vendedor.whatsapp || vendedor.telefono || '';
-    if (!links.soloDigitos(telefono)) { omitidos.push(vendedor.nombre); return; }
-    const mensaje = mensajeVendedor(vendedor, pedidos, ruta, transportista);
-    const envio = registrarWhatsapp(db, {
-      tipo: 'pedido', telefono, mensaje, referencia: `Distribuidor de ruta ${ruta.codigo}`,
-      destinatario_usuario_id: vendedor.id, nombre: vendedor.nombre, usuario_id: req.user.id,
-    });
-    if (envio) envios.push(envio);
-    avisos.avisar(db, {
-      titulo: 'Tus pedidos están en ruta',
-      detalle: `${ruta.codigo} · ${pedidos.length} pedido(s) · ${transportista}`,
+    const resumen = detalleVendedor(pedidos, ruta, distribuidor);
+    const nota = avisos.avisar(db, {
+      titulo: `Tus pedidos los lleva ${repartidor?.nombre || 'el distribuidor'}`,
+      detalle: `${ruta.codigo} · ${resumen.texto}`,
       ruta: `/rutas/${ruta.id}`,
       usuario_id: vendedor.id,
-      sucursal_id: vendedor.sucursal_id || 1,
+      sucursal_id: Number(vendedor.sucursal_id || ruta.sucursal_id || 1),
       tipo: 'ruta',
+      extra: {
+        pedidos: resumen.pedidos,
+        clientes: resumen.clientes,
+        monto: resumen.monto,
+        distribuidor_id: repartidor?.id || null,
+        distribuidor_nombre: repartidor?.nombre || 'Sin asignar',
+        ruta_codigo: ruta.codigo,
+      },
+    });
+    avisosEnviados.push({
+      id: nota.id, nombre: vendedor.nombre, detalle: `${ruta.codigo} · ${resumen.texto}`,
+      pedidos: resumen.pedidos, clientes: resumen.clientes, monto: resumen.monto,
+      ruta: nota.ruta, usuario_id: vendedor.id,
     });
   });
-  audit(db, req, 'Aviso de distribuidor a vendedores', 'Distribución', `${ruta.codigo} · ${envios.length} vendedor(es)`);
+  audit(db, req, 'Notificación de distribuidor a vendedores', 'Distribución', `${ruta.codigo} · ${avisosEnviados.length} vendedor(es)`);
   save();
-  return res.json({ envios, omitidos });
+  return res.json({ avisos: avisosEnviados, envios: avisosEnviados, omitidos: [] });
 });
 
 router.get('/:id', (req, res) => {
@@ -832,4 +844,4 @@ router.patch('/:id/tracking', allow('distribucion', 'admin', 'dueno'), (req, res
 });
 
 module.exports = router;
-module.exports._test = { datosRuta, pedidosDeRuta, mensajeCliente, mensajeVendedor };
+module.exports._test = { datosRuta, pedidosDeRuta, mensajeCliente, detalleVendedor };
